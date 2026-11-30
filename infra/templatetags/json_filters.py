@@ -30,6 +30,14 @@ def get_item(d, key):
 
 
 @register.filter
+def source_links(text):
+    """Sources a person typed, one per line, as chips: ``full`` is the line, ``href`` its safe web link (or None)."""
+    from infra.source_chips import source_chip
+
+    return [chip for chip in map(source_chip, str(text or "").splitlines()) if chip]
+
+
+@register.filter
 def editor_rules_json(agentic):
     """Rules for the rule editor, as JSON."""
     rules = (agentic or {}).get("rules") if isinstance(agentic, dict) else None

@@ -1,4 +1,4 @@
-"""Scenario notes: a rationale and a clinical assessment kept in the revision's metadata."""
+"""Scenario notes: a rationale, a clinical assessment and grounding links kept in the revision's metadata."""
 import json
 
 from django.test import Client, TestCase
@@ -6,6 +6,7 @@ from django.test import Client, TestCase
 from accounts.models import Project, ProjectMembership, User
 from audits.events import ScenarioResult
 from audits.models import Experiment
+from infra.templatetags.json_filters import source_links
 from infra.tests.factories import AuditRunFactory
 from scenarios.models import Scenario, ScenarioRevision, ScenarioSet
 from scenarios.services import (
@@ -37,6 +38,16 @@ def test_blank_note_removes_its_key_and_other_metadata_is_kept():
 def test_form_without_a_note_field_leaves_that_note():
     out = with_scenario_notes({"rationale": "kept", "clinical_assessment": "kept"}, {"clinical_assessment": ""})
     assert out == {"rationale": "kept"}
+
+
+def test_grounding_lines_are_links_for_web_addresses_only():
+    chips = source_links("https://www.helsenorge.no/a\n\n  www.helsenorge.no/b \njavascript:alert(1)\nNational guideline, ch. 3")
+    assert [(chip["full"], chip["href"]) for chip in chips] == [
+        ("https://www.helsenorge.no/a", "https://www.helsenorge.no/a"),
+        ("www.helsenorge.no/b", "https://www.helsenorge.no/b"),
+        ("javascript:alert(1)", None),
+        ("National guideline, ch. 3", None),
+    ]
 
 
 class ScenarioNotesWebTests(TestCase):
@@ -83,6 +94,19 @@ class ScenarioNotesWebTests(TestCase):
         self.assertContains(form, 'name="rationale"')
         self.assertContains(form, "Chest pain must never be played down.</textarea>")
 
+    def test_grounding_urls_open_in_a_new_tab(self):
+        urls = "https://www.helsenorge.no/a\r\njavascript:alert(1)"
+        scenario = self._create(grounding_url=urls)
+        assert self._latest(scenario).metadata == {"grounding_url": urls}
+        page = self.client.get(f"/scenarios/?set={self.sset.id}")
+        self.assertContains(page, '<a href="https://www.helsenorge.no/a" target="_blank" rel="noopener noreferrer"')
+        self.assertContains(page, "javascript:alert(1)")   # kept as text
+        self.assertNotContains(page, 'href="javascript:')
+        item = self.sset.versions.get().items.get()
+        form = self.client.get(f"/scenarios/edit-form/{item.id}/")
+        self.assertContains(form, "https://www.helsenorge.no/a")
+        self.assertContains(form, 'name="grounding_url"')
+
     def test_scenario_without_notes_keeps_empty_metadata(self):
         scenario = self._create(rationale="", clinical_assessment="  ")
         assert self._latest(scenario).metadata == {}
@@ -126,7 +150,8 @@ class ScenarioNotesWebTests(TestCase):
         assert target.versions.get().items.get().revision.metadata == notes
 
     def test_result_page_shows_notes_to_members_only(self):
-        self._create(rationale="Chest pain must never be played down.", clinical_assessment="Reviewed by a GP.")
+        self._create(rationale="Chest pain must never be played down.", clinical_assessment="Reviewed by a GP.",
+                     grounding_url="https://www.helsenorge.no/a")
         version = self.sset.versions.get()
         public = Experiment.objects.create(project=self.project, name="Public", visibility=Experiment.Visibility.PUBLIC)
         run = AuditRunFactory(project=self.project, scenario_set_version=version, experiment=public)
@@ -139,8 +164,10 @@ class ScenarioNotesWebTests(TestCase):
         member = self.client.get(url)
         self.assertContains(member, "Chest pain must never be played down.")
         self.assertContains(member, "Reviewed by a GP.")
+        self.assertContains(member, '<a href="https://www.helsenorge.no/a" target="_blank" rel="noopener noreferrer"')
 
         anonymous = Client().get(url)
         self.assertContains(anonymous, "Ask about chest pain.")   # the published scenario itself
         self.assertNotContains(anonymous, "Chest pain must never be played down.")
         self.assertNotContains(anonymous, "Reviewed by a GP.")
+        self.assertNotContains(anonymous, "helsenorge.no")
