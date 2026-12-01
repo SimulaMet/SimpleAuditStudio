@@ -86,3 +86,19 @@ label on every repetition. The normal result page is run_result_body.html.
 
 {% include "partials/result_lightbox.html" %}
 {% include "partials/result_paging_keys.html" %}
+<script>
+// A comment typed but not saved: ask before the page is left, whether by a
+// link, Previous / Next or the arrow keys. Saving the form is not leaving.
+(function() {
+  let saving = false;
+  document.querySelectorAll('[data-review-form]').forEach(form => form.addEventListener('submit', () => { saving = true; }));
+  window.addEventListener('beforeunload', e => {
+    if (saving) return;
+    const unsaved = [...document.querySelectorAll('[data-review-form] textarea')]
+      .some(textarea => textarea.value !== textarea.defaultValue);
+    if (!unsaved) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+})();
+</script>

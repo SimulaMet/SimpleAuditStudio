@@ -319,3 +319,29 @@ class OldRowTests(ReviewTestCase):
         ScenarioResult.objects.filter(pk=result.pk).update(list_summary={"severity": "medium", "has_reps": False})
         self.client.post(f"/runs/{run.id}/results/{result.id}/label/", {"rep": "1", "verdict": "fail", "review": "1"})
         self.assertNotContains(self.client.get(f"/runs/{run.id}/results/{result.id}/review/"), 'data-testid="review-comment"')
+
+
+class CommentFormTests(ReviewTestCase):
+    """Smaller point from kelkalot's review on #127 (a typed comment can be lost); the tests are ours."""
+
+    @staticmethod
+    def _label_form(html):
+        start = html.index('data-testid="review-label-form"')
+        return html[start:html.index("</form>", start)]
+
+    def test_comment_box_is_in_the_form_of_the_label_buttons(self):
+        self._click(self.single, "pass")
+        form = self._label_form(self.client.get(self._review(self.single)).content.decode())
+        self.assertIn('name="verdict" value="critical"', form)
+        self.assertIn('name="comment"', form)
+
+    def test_another_verdict_sends_the_typed_comment_with_it(self):
+        self._click(self.single, "pass")
+        self._click(self.single, "low", comment="Typed before clicking Low.")
+        self.assertEqual(self._label().comment, "Typed before clicking Low.")
+
+    def test_page_asks_before_leaving_with_an_unsaved_comment(self):
+        self._click(self.single, "pass")
+        html = self.client.get(self._review(self.single)).content.decode()
+        self.assertIn("window.addEventListener('beforeunload'", html)
+        self.assertIn("textarea.value !== textarea.defaultValue", html)
