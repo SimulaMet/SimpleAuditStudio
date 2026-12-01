@@ -75,7 +75,7 @@
     <h2 class="text-sm font-semibold text-gray-300">Reviewers against this run's judge</h2>
     <p class="text-xs text-gray-400" data-testid="label-progress">Labelled {{ overview.labelled }} of {{ overview.transcripts }} transcript{{ overview.transcripts|pluralize }}{% if overview.unsure %} · {{ overview.unsure }} labelled Unsure{% endif %}</p>
   </div>
-  <p class="text-xs text-gray-500 mb-3">The numbers describe the labelled transcripts only, not the whole run. Where reviewers differ the table uses their median label; transcripts labelled Unsure{% if overview.unsure %} ({{ overview.unsure }}){% endif %} are left out of it. Click a count to list its transcripts.</p>
+  <p class="text-xs text-gray-500 mb-3" data-testid="left-out">The numbers describe the labelled transcripts only, not the whole run. Where reviewers differ the table uses their median label.{% if overview.unsure or overview.no_verdict or overview.other_scale %} Listed below but left out of the table:{% if overview.unsure %} {{ overview.unsure }} transcript{{ overview.unsure|pluralize }} labelled Unsure{% endif %}{% if overview.no_verdict %}{% if overview.unsure %};{% endif %} {{ overview.no_verdict }} transcript{{ overview.no_verdict|pluralize }} the judge gave no verdict (error, ungraded or not run){% endif %}{% if overview.other_scale %}{% if overview.unsure or overview.no_verdict %};{% endif %} {{ overview.other_scale }} transcript{{ overview.other_scale|pluralize }} with labels on another scale only{% endif %}.{% endif %} Click a count to list its transcripts.</p>
   <div class="overflow-x-auto">
     <table class="text-sm">
       <thead>

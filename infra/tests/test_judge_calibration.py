@@ -1,6 +1,7 @@
 """Judge calibration: how the judges tried on the same transcripts agree with human labels."""
 from django.test import Client, TestCase
 
+from audits.events import ScenarioResult
 from audits.labels import calibration, label_overview, set_label
 from infra.tests.factories import (
     AuditRunFactory,
@@ -304,3 +305,23 @@ class SplitReviewersTests(CalibrationPageTests):
         self._label(regraded[0], "pass", user=self.first)
         self._label(regraded[0], "fail", user=self.second)
         self.assertIn("first (pass)", self.client.get(f"/runs/{run.id}/calibration/").content.decode())
+
+
+class LeftOutOfTheTableTests(CalibrationPageTests):
+    """Point 4 of kelkalot's review on #128 came without a test; this one is ours."""
+
+    def test_text_under_the_table_names_everything_left_out(self):
+        failed = ScenarioResult.objects.create(run_id=self.rejudged.id, version_item_id="5", status="failed",
+                                               result={"error": "Target timed out"})
+        _result(self.run, 5, "pass")
+        for result in self.results:
+            self._label(result, "pass")
+        set_label(result=failed, rep=1, user=self.first, verdict="pass")
+        # A transcript labelled only on a pass/fail scale, which this severity page cannot read.
+        pass_fail = AuditRunFactory(project=self.project, judge_config_snapshot={"judge": {"spec": {"base": "pass_fail"}}},
+                                    runtime_metadata={"rejudged_from": {"run_id": self.run.id, "name": "Source"}})
+        _result(self.run, 6, "pass")
+        self._label(_result(pass_fail, 6, "critical", "fail"), "fail")
+        html = self.client.get(self.url).content.decode()
+        self.assertIn("1 transcript the judge gave no verdict", html)
+        self.assertIn("1 transcript with labels on another scale only", html)

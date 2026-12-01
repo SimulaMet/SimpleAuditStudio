@@ -368,4 +368,9 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
     return {
         "rows": rows, "table": table, "transcripts": transcripts, "labelled": len(rows),
         "unsure": sum(1 for row in rows if row["reviewers"] == UNSURE),
+        # Listed but left out of the table: the judge gave no verdict the
+        # page's scale has (error, ungraded, no result), or no label can be
+        # read on that scale.
+        "no_verdict": sum(1 for row in rows if row["reviewers"] in levels and not row["compared"]),
+        "other_scale": sum(1 for row in rows if row["reviewers"] is None),
     }
