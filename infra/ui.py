@@ -5971,13 +5971,15 @@ class RunCalibrationLabelsCSVView(ProjectMixin, View):
         run = get_object_or_404(AuditRun, pk=run_id, project=request.project)
         report = calibration(run)
         rows = _labelled_transcripts(run, label_overview(run, report)["rows"]) if report else []
-        header = ["scenario", "repetition", "reviewers_label", "judge_verdict", "reviewer_comments", "result_url"]
+        header = ["scenario", "repetition", "reviewers_label", "judge_verdict", "reviewer_labels", "result_url"]
         lines = (
             [
                 row["name"], row["rep"], row["reviewers"] or "", row["judge"] or "",
+                # Each reviewer's own label, so a split shows; the comment after it.
                 " | ".join(
-                    f"{label.created_by.username if label.created_by else 'deleted user'} ({label.verdict}): {label.comment}"
-                    for label in row["labels"] if label.comment
+                    f"{label.created_by.username if label.created_by else 'deleted user'} ({label.verdict})"
+                    + (f": {label.comment}" if label.comment else "")
+                    for label in row["labels"]
                 ),
                 request.build_absolute_uri(
                     f"{reverse('run_result', args=_result_link(run, row))}#rep-{row['rep']}"

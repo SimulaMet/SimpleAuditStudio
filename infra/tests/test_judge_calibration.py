@@ -296,3 +296,11 @@ class RejudgeShortOfResultsTests(CalibrationPageTests):
                                   runtime_metadata={"rejudged_from": {"run_id": self.run.id, "name": "Source"}})
         self._label(self.results[0], "pass")
         self.assertNotContains(self.client.get(f"/runs/{pending.id}/calibration/"), "in this cell")
+
+
+class SplitReviewersTests(CalibrationPageTests):
+    def test_split_without_comments_shows_each_reviewers_label(self):
+        run, regraded = self._verdict_rejudge(("pass", "fail", "pass"))
+        self._label(regraded[0], "pass", user=self.first)
+        self._label(regraded[0], "fail", user=self.second)
+        self.assertIn("first (pass)", self.client.get(f"/runs/{run.id}/calibration/").content.decode())

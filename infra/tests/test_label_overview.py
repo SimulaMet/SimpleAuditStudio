@@ -168,7 +168,7 @@ class CsvTests(LabelOverviewTestCase):
 
         self.assertEqual(response["Content-Type"], "text/csv; charset=utf-8")
         rows = list(csv.reader(io.StringIO(response.content.decode())))
-        self.assertEqual(rows[0], ["scenario", "repetition", "reviewers_label", "judge_verdict", "reviewer_comments", "result_url"])
+        self.assertEqual(rows[0], ["scenario", "repetition", "reviewers_label", "judge_verdict", "reviewer_labels", "result_url"])
         self.assertEqual(len(rows) - 1, page_rows)
         second = rows[2]
         self.assertEqual(second[2:4], ["fail", "pass"])

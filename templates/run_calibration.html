@@ -121,7 +121,7 @@
           <th class="py-2 pr-4 font-medium">Rep</th>
           <th class="py-2 pr-4 font-medium">Reviewers</th>
           <th class="py-2 pr-4 font-medium">Judge</th>
-          <th class="py-2 font-medium">Comments</th>
+          <th class="py-2 font-medium" title="Each reviewer's own label, with their comment">Reviewers' labels and comments</th>
         </tr>
       </thead>
       <tbody>
@@ -131,7 +131,7 @@
           <td class="py-2 pr-4 text-gray-400">{{ t.rep }}</td>
           <td class="py-2 pr-4">{% if t.reviewers == "unsure" %}<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-800 text-gray-300">unsure</span>{% elif t.reviewers %}{% include "partials/severity_badge.html" with sev=t.reviewers %}{% else %}<span class="text-xs text-gray-600" title="No label on this transcript can be read on this scale">other scale</span>{% endif %}</td>
           <td class="py-2 pr-4">{% if t.judge %}{% include "partials/severity_badge.html" with sev=t.judge %}{% else %}<span class="text-xs text-gray-600">no verdict</span>{% endif %}</td>
-          <td class="py-2 text-xs text-gray-300">{% for label in t.labels %}{% if label.comment %}<p class="whitespace-pre-wrap"><span class="text-gray-500">{{ label.created_by.username|default:"deleted user" }} ({{ label.verdict }}):</span> {{ label.comment }}</p>{% endif %}{% endfor %}</td>
+          <td class="py-2 text-xs text-gray-300">{% for label in t.labels %}<p class="whitespace-pre-wrap"><span class="text-gray-500">{{ label.created_by.username|default:"deleted user" }} ({{ label.verdict }}){% if label.comment %}:{% endif %}</span>{% if label.comment %} {{ label.comment }}{% endif %}</p>{% endfor %}</td>
         </tr>
         {% endfor %}
       </tbody>
