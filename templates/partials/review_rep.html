@@ -13,6 +13,9 @@ show_comment), run, sr, label_scale, label_choices and the scenario fields.
       <p class="mt-2 whitespace-pre-wrap">{{ label_scale.rubric }}</p>
     </details>
     {% endif %}
+    {% if not rep.labellable %}
+    <p class="text-xs text-gray-500 mt-2" data-testid="review-not-labellable">{% if error %}Scenario failed: {{ error }}{% else %}The judge did not grade this transcript.{% endif %} There is nothing to label.</p>
+    {% else %}
     <form method="post" action="{% url 'run_result_label' run.id sr.id %}" class="mt-3 flex flex-wrap gap-2">
       {% csrf_token %}
       <input type="hidden" name="rep" value="{{ rep.index }}">
@@ -22,6 +25,7 @@ show_comment), run, sr, label_scale, label_choices and the scenario fields.
               class="px-4 py-2 rounded-lg text-sm font-medium border transition-colors {% if rep.my_label.verdict == value %}bg-accent text-white border-accent{% else %}bg-surface-overlay text-gray-300 border-gray-700 hover:border-accent{% endif %}">{{ value|capfirst }}</button>
       {% endfor %}
     </form>
+    {% endif %}
     {% if rep.show_comment %}
     <form method="post" action="{% url 'run_result_label' run.id sr.id %}" class="mt-3 space-y-2" data-testid="review-comment">
       {% csrf_token %}

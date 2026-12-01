@@ -49,7 +49,7 @@
       {% include "partials/icon.html" with name="refresh-cw" cls="w-4 h-4" %}<span class="hidden sm:inline">Monitor for drift</span>
     </a>
     {% endif %}
-    {% if can_schedule %}
+    {% if can_review %}
     <a href="{% url 'run_review' run.id %}" title="Label this run's transcripts with the judge's verdict hidden until you have given yours" aria-label="Review" data-testid="review-button" class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-surface-overlay text-gray-400 text-xs font-medium hover:text-accent transition-colors">
       {% include "partials/icon.html" with name="pencil" cls="w-4 h-4" %}<span class="hidden sm:inline">Review</span>
     </a>
