@@ -2058,6 +2058,14 @@ class ExperimentDetailView(PublicReadableMixin, TemplateView):
             r.factor_values = [values[f] for f in factors]
             c = counts[r.id]
             r.pass_rate = c["k"] * 100 / c["n"] if c["n"] else None
+        # Reviewer columns: labels are internal, so workspace members only
+        # (a signed-in user reads only their workspace's experiments).
+        reviewer_columns = self.request.user.is_authenticated
+        if reviewer_columns:
+            from audits.labels import reviewer_rates
+
+            for r in runs:
+                r.reviewer = reviewer_rates(r)
         # One "setup" per monitor (its repeats) or per standalone run. By
         # default each setup contributes its latest judged run, so repeats show
         # the current state instead of being pooled with old ones (which would
@@ -2100,6 +2108,7 @@ class ExperimentDetailView(PublicReadableMixin, TemplateView):
             monitors=monitors,
             run_ids=",".join(str(r.id) for r in current),
             can_manage_visibility=self._is_admin(),
+            reviewer_columns=reviewer_columns,
             public_header=True,
             **seo_kw,
         )

@@ -282,3 +282,33 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
         "rows": rows, "table": table, "transcripts": transcripts, "labelled": len(rows),
         "unsure": sum(1 for row in rows if row["reviewers"] == UNSURE),
     }
+
+
+def reviewer_rates(run: AuditRun) -> dict | None:
+    """The reviewer columns of an experiment's run table, from the numbers of
+    ``label_overview``; ``None`` when no transcript of ``run`` has a label
+    that can be read on its scale (Unsure left out).
+
+    ``passed`` of ``labelled``: the transcripts the reviewers passed, where
+    passed is the first level of the scale (``pass``), the rule the Pass rate
+    column uses for the judge. ``same`` of ``compared``: the labelled
+    transcripts the judge gave a verdict on, and how many of those it gave
+    the reviewers' level.
+    """
+    if not HumanLabel.objects.filter(result__run_id=transcript_run_id(run.id)).exists():
+        return None
+    report = calibration(run)
+    if report is None:
+        return None
+    overview = label_overview(run, report)
+    levels = overview["table"]["levels"]
+    rated = [row for row in overview["rows"] if row["reviewers"] in levels]
+    if not rated:
+        return None
+    compared = [row for row in rated if row["compared"]]
+    passed = sum(1 for row in rated if row["reviewers"] == levels[0])
+    same = sum(1 for row in compared if row["reviewers"] == row["judge"])
+    return {
+        "passed": passed, "labelled": len(rated), "pass_rate": passed * 100 / len(rated),
+        "same": same, "compared": len(compared), "agreement": same * 100 / len(compared) if compared else None,
+    }

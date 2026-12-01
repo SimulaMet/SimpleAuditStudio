@@ -659,6 +659,12 @@ SimpleAudit's `calibration` module (`audits.labels.calibration`,
 - the list of every labelled transcript gives both verdicts, each reviewer's
   comment and a link to the result; `/runs/<id>/calibration/labels.csv`
   downloads the same rows. Both are for workspace members
+- for workspace members, an experiment's run table adds each run's reviewer
+  pass rate (labelled transcripts the reviewers passed, Unsure left out;
+  passed is the scale's `pass`, as in the Pass rate column) and its judge
+  agreement (same level, over the labelled transcripts the judge gave a
+  verdict on), linked to the run's Calibration page
+  (`audits.labels.reviewer_rates`)
 
 ## 7. Comparison
 
