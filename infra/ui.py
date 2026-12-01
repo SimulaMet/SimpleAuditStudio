@@ -5895,7 +5895,7 @@ class RunCalibrationView(ProjectMixin, TemplateView):
     template_name = "run_calibration.html"
 
     def get_context_data(self, **kw):
-        from audits.labels import calibration
+        from audits.labels import calibration, label_overview
         from audits.services import frozen_judge
 
         run = get_object_or_404(AuditRun, pk=self.kwargs["run_id"], project=self.request.project)
@@ -5913,30 +5913,67 @@ class RunCalibrationView(ProjectMixin, TemplateView):
             }
             for row in report["rows"]
         ]
-        # Where this run's judge and the reviewers differ, with a link to each transcript.
-        current = next((row for row in rows if row["current"]), None)
-        result_ids = dict(ScenarioResult.objects.filter(run_id=run.id).values_list("version_item_id", "id"))
-        titles = {
-            str(pk): title
-            for pk, title in ScenarioSetVersionItem.objects.filter(version=run.scenario_set_version)
-            .values_list("pk", "scenario__title")
-        }
-        disagreements = []
-        for entry in (current or {}).get("disagreements", []):
-            item_id, _, rep = entry["scenario"].partition("#")
-            disagreements.append({
-                "name": titles.get(item_id, f"Scenario {item_id}"), "rep": rep, "result_id": result_ids.get(item_id),
-                "human": entry["reference"], "judge": entry["judge"],
-            })
+        # Every labelled transcript against this run's judge: the cross table,
+        # and the list behind it, filtered to one cell when one is clicked.
+        overview = label_overview(run, report)
+        levels = overview["table"]["levels"]
+        cell = {"reviewers": self.request.GET.get("reviewers"), "judge": self.request.GET.get("judge")}
+        cell = cell if cell["reviewers"] in levels and cell["judge"] in levels else None
+        transcripts = _labelled_transcripts(run, overview["rows"])
+        if cell:
+            transcripts = [
+                row for row in transcripts
+                if row["compared"] and (row["reviewers"], row["judge"]) == (cell["reviewers"], cell["judge"])
+            ]
         reference = report["reference"] or {"raters": [], "n_items": 0, "n_split": 0}
         kw.update(
             blind=report["blind"],
-            rows=rows, disagreements=disagreements, reviewers=len(reference["raters"]),
+            rows=rows, overview=overview, transcripts=transcripts, cell=cell, reviewers=len(reference["raters"]),
             labelled=reference["n_items"], split=reference["n_split"],
             # SimpleAudit leaves these two out of a two-level report: they add nothing there.
             ordinal=len(report["levels"]) > 2,
         )
         return super().get_context_data(**kw)
+
+
+def _labelled_transcripts(run, rows: list[dict]) -> list[dict]:
+    """``audits.labels.label_overview`` rows with the scenario's name, for the
+    Calibration page and its CSV."""
+    titles = {
+        str(pk): title
+        for pk, title in ScenarioSetVersionItem.objects.filter(version=run.scenario_set_version)
+        .values_list("pk", "scenario__title")
+    }
+    return [{**row, "name": titles.get(row["version_item_id"], f"Scenario {row['version_item_id']}")} for row in rows]
+
+
+class RunCalibrationLabelsCSVView(ProjectMixin, View):
+    """GET /runs/<id>/calibration/labels.csv — the labelled transcripts of the
+    Calibration page, one row per transcript, unfiltered."""
+
+    def get(self, request, run_id):
+        from audits.labels import calibration, label_overview
+        from infra.export_utils import csv_rows, csv_safe
+
+        run = get_object_or_404(AuditRun, pk=run_id, project=request.project)
+        report = calibration(run)
+        rows = _labelled_transcripts(run, label_overview(run, report)["rows"]) if report else []
+        header = ["scenario", "repetition", "reviewers_label", "judge_verdict", "reviewer_comments", "result_url"]
+        lines = (
+            [
+                row["name"], row["rep"], row["reviewers"] or "", row["judge"] or "",
+                " | ".join(
+                    f"{label.created_by.username if label.created_by else 'deleted user'} ({label.verdict}): {label.comment}"
+                    for label in row["labels"] if label.comment
+                ),
+                request.build_absolute_uri(f"{reverse('run_result', args=[run.id, row['result_id']])}#rep-{row['rep']}"),
+            ]
+            for row in rows
+        )
+        body = "".join(csv_rows(header, ([csv_safe(value) for value in line] for line in lines)))
+        response = HttpResponse(body, content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = f'attachment; filename="run_{run.id}_labels.csv"'
+        return response
 
 
 class RunResultLabelView(ProjectMixin, View):

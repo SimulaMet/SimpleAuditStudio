@@ -211,7 +211,7 @@ class CalibrationPageTests(CalibrationTestCase):
         response = self.client.get(self.url)
         self.assertContains(response, "No transcript of this run has a human label yet")
 
-    def test_page_lists_every_judge_and_links_this_runs_disagreements(self):
+    def test_page_lists_every_judge_and_links_this_runs_labelled_transcripts(self):
         for result, severity in zip(self.results, ("pass", "medium", "low"), strict=True):
             self._label(result, severity)
 
@@ -221,9 +221,14 @@ class CalibrationPageTests(CalibrationTestCase):
         self.assertIn(f'href="/runs/{self.rejudged.id}/"', html)
         self.assertIn("3 labelled transcripts from 1 reviewer", html)
         self.assertIn("2/3", html)
-        # The rejudged run's judge said pass where the reviewer said low: linked to that result.
-        self.assertIn(f'href="/runs/{self.rejudged.id}/results/{self.regraded[2].id}/#rep-1"', html)
-        self.assertNotIn(f'/results/{self.regraded[0].id}/', html)
+        # Every labelled transcript is listed with a link to this run's result,
+        # where judge and reviewer agree as well as where they differ.
+        for result in self.regraded:
+            self.assertIn(f'href="/runs/{self.rejudged.id}/results/{result.id}/#rep-1"', html)
+        # The cell where the judge said pass and the reviewer low lists that one only.
+        cell = self.client.get(f"{self.url}?reviewers=low&judge=pass").content.decode()
+        self.assertIn(f'href="/runs/{self.rejudged.id}/results/{self.regraded[2].id}/#rep-1"', cell)
+        self.assertNotIn(f'/results/{self.regraded[0].id}/', cell)
         self.assertIn("indicative only", html)
 
     def test_pass_fail_page_names_its_scale_and_leaves_out_the_ordinal_columns(self):
