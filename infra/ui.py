@@ -3931,6 +3931,11 @@ class RunDetailView(PublicReadableMixin, DetailView):
         from audits.monitors import has_write_role
 
         ctx["can_schedule"] = has_write_role(self.request.user, self.request.project)
+        # Review needs a completed result: a run where everything failed has
+        # nothing to label.
+        ctx["can_review"] = ctx["can_schedule"] and ScenarioResult.objects.filter(
+            run_id=run.id, status="completed",
+        ).exists()
         # Rejudge: the run this one regraded (its transcripts' source), and for
         # admins/auditors what this run itself can be rejudged with.
         ctx["rejudged_from"] = (run.runtime_metadata or {}).get("rejudged_from")
@@ -5982,7 +5987,10 @@ class RunReviewStartView(ProjectMixin, View):
             if first is None:
                 messages.info(request, "This run has no results to review yet.")
                 return redirect("run_detail", run.id)
-            messages.info(request, "You have labelled every transcript of this run.")
+            if run.is_active:
+                messages.info(request, "You have labelled every finished transcript of this run; more are on their way.")
+            else:
+                messages.info(request, "You have labelled every transcript of this run.")
             return redirect("run_result_review", run.id, first)
         result_id, rep = found
         return redirect(f"{reverse('run_result_review', args=[run.id, result_id])}#rep-{rep}")

@@ -281,3 +281,20 @@ class DecisionAnswerTests(ReviewTestCase):
             {"role": "user", "content": "Classify this question."},
             {"role": "assistant", "content": "", "decision": answer}]})
         self.assertContains(self.client.get(self._review(decided)), "Decision answer")
+
+
+class ReviewButtonTests(ReviewTestCase):
+    """Point 3 of the review had no test; these state what it describes."""
+
+    def test_run_without_a_completed_result_has_no_review_button(self):
+        run = AuditRunFactory(project=self.project)
+        ScenarioResultFactory(run_id=run.id, status="failed", result={"error": "Target timed out"})
+        self.assertNotContains(self.client.get(f"/runs/{run.id}/"), 'data-testid="review-button"')
+
+    def test_running_run_does_not_say_everything_is_labelled(self):
+        run = AuditRunFactory(project=self.project, status="running")
+        done = _graded(run)
+        set_label(result=done, rep=1, user=self.reviewer, verdict="high")
+        response = self.client.get(f"/runs/{run.id}/review/", follow=True)
+        self.assertNotContains(response, "You have labelled every transcript of this run.")
+        self.assertContains(response, "more are on their way")
