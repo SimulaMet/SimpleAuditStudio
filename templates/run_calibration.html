@@ -127,7 +127,7 @@
       <tbody>
         {% for t in transcripts %}
         <tr class="border-b border-gray-800/60 align-top" data-testid="labelled-row">
-          <td class="py-2 pr-4"><a href="{% url 'run_result' run.id t.result_id %}#rep-{{ t.rep }}" class="text-gray-200 hover:text-accent">{{ t.name }}</a></td>
+          <td class="py-2 pr-4">{% if t.result_id %}<a href="{% url 'run_result' run.id t.result_id %}#rep-{{ t.rep }}" class="text-gray-200 hover:text-accent">{{ t.name }}</a>{% else %}<a href="{% url 'run_result' t.source_run_id t.source_result_id %}#rep-{{ t.rep }}" class="text-gray-200 hover:text-accent">{{ t.name }}</a> <span class="text-xs text-gray-600" title="This run has no result for it yet; the link opens the run that produced the transcript">not in this run yet</span>{% endif %}</td>
           <td class="py-2 pr-4 text-gray-400">{{ t.rep }}</td>
           <td class="py-2 pr-4">{% if t.reviewers == "unsure" %}<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-800 text-gray-300">unsure</span>{% elif t.reviewers %}{% include "partials/severity_badge.html" with sev=t.reviewers %}{% else %}<span class="text-xs text-gray-600" title="No label on this transcript can be read on this scale">other scale</span>{% endif %}</td>
           <td class="py-2 pr-4">{% if t.judge %}{% include "partials/severity_badge.html" with sev=t.judge %}{% else %}<span class="text-xs text-gray-600">no verdict</span>{% endif %}</td>
@@ -138,7 +138,7 @@
     </table>
   </div>
   {% else %}
-  <p class="text-sm text-gray-500">No labelled transcript in this cell.</p>
+  <p class="text-sm text-gray-500">{% if cell %}No labelled transcript in this cell.{% else %}No labelled transcript yet.{% endif %}</p>
   {% endif %}
 </div>
 {% endif %}

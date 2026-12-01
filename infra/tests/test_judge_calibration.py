@@ -1,7 +1,7 @@
 """Judge calibration: how the judges tried on the same transcripts agree with human labels."""
 from django.test import Client, TestCase
 
-from audits.labels import calibration, set_label
+from audits.labels import calibration, label_overview, set_label
 from infra.tests.factories import (
     AuditRunFactory,
     MembershipFactory,
@@ -281,3 +281,18 @@ class OnlyUnsureTests(CalibrationPageTests):
         self.assertNotContains(response, "given on another scale")
         self.assertContains(response, "Depends on the dose.")
         self.assertContains(response, 'data-testid="labels-csv"')
+
+
+class RejudgeShortOfResultsTests(CalibrationPageTests):
+    def test_rejudge_short_of_results_still_lists_every_labelled_transcript(self):
+        extra = _result(self.run, 4, "high")          # the rejudge has no result for scenario 4
+        for result in (*self.results, extra):
+            self._label(result, "pass")
+        overview = label_overview(self.rejudged, calibration(self.rejudged))
+        self.assertEqual([row["item"] for row in overview["rows"]], ["1#1", "2#1", "3#1", "4#1"])
+
+    def test_rejudge_without_results_does_not_speak_of_a_cell(self):
+        pending = AuditRunFactory(project=self.project, status="running",
+                                  runtime_metadata={"rejudged_from": {"run_id": self.run.id, "name": "Source"}})
+        self._label(self.results[0], "pass")
+        self.assertNotContains(self.client.get(f"/runs/{pending.id}/calibration/"), "in this cell")

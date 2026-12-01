@@ -5952,6 +5952,14 @@ def _labelled_transcripts(run, rows: list[dict]) -> list[dict]:
     return [{**row, "name": titles.get(row["version_item_id"], f"Scenario {row['version_item_id']}")} for row in rows]
 
 
+def _result_link(run, row: dict) -> list[int]:
+    """``run_result`` arguments for a labelled transcript: this run's result,
+    or the one that holds the transcript while this run has none for it."""
+    if row["result_id"]:
+        return [run.id, row["result_id"]]
+    return [row["source_run_id"], row["source_result_id"]]
+
+
 class RunCalibrationLabelsCSVView(ProjectMixin, View):
     """GET /runs/<id>/calibration/labels.csv — the labelled transcripts of the
     Calibration page, one row per transcript, unfiltered."""
@@ -5971,7 +5979,9 @@ class RunCalibrationLabelsCSVView(ProjectMixin, View):
                     f"{label.created_by.username if label.created_by else 'deleted user'} ({label.verdict}): {label.comment}"
                     for label in row["labels"] if label.comment
                 ),
-                request.build_absolute_uri(f"{reverse('run_result', args=[run.id, row['result_id']])}#rep-{row['rep']}"),
+                request.build_absolute_uri(
+                    f"{reverse('run_result', args=_result_link(run, row))}#rep-{row['rep']}"
+                ),
             ]
             for row in rows
         )

@@ -292,9 +292,11 @@ def calibration(run: AuditRun) -> dict | None:
 def label_overview(run: AuditRun, report: dict | None) -> dict:
     """``run``'s labelled transcripts against its own judge, for the Calibration page.
 
-    ``rows``: one per labelled transcript, in the order the run page lists
-    its results: ``item`` (``"<version item id>#<repetition>"``),
-    ``result_id`` and ``rep`` of this run, ``reviewers`` (the reference
+    ``rows``: one per labelled transcript, in the order the run that produced
+    the transcripts lists its results: ``item`` (``"<version item id>#<repetition>"``),
+    ``rep``, ``result_id`` (this run's result, ``None`` while a rejudge has
+    none for it yet), ``source_run_id`` and ``source_result_id`` (the result
+    that holds the transcript), ``reviewers`` (the reference
     label of ``report``: the reviewers' median, as the agreement numbers
     use; ``unsure`` when every label is Unsure; ``None`` when no label can be
     read on the page's scale), ``judge`` (this run's verdict as a level of
@@ -303,8 +305,9 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
 
     ``table``: the compared rows counted by the reviewers' label (rows) and
     the judge's verdict (columns), with totals. ``labelled`` of
-    ``transcripts`` is how much of the run the numbers describe; ``unsure``
-    counts the transcripts labelled Unsure only.
+    ``transcripts`` (those of the run that produced them) is how much of the
+    run the numbers describe; ``unsure`` counts the transcripts labelled
+    Unsure only.
     """
     from infra import engine
 
@@ -316,20 +319,30 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
     for label in labels.order_by("created_at"):
         by_item.setdefault(f"{label.result.version_item_id}#{label.rep}", []).append(label)
     verdicts = _verdicts(run.id)
+    source_run_id = transcript_run_id(run.id)
+    # The rows follow the labels, so a rejudge short of results (running, or
+    # cancelled) still lists every labelled transcript; this run's result is
+    # attached where it has one.
+    here = dict(ScenarioResult.objects.filter(run_id=run.id).values_list("version_item_id", "id"))
 
     rows, transcripts = [], 0
-    results = ScenarioResult.objects.filter(run_id=run.id).order_by("id").values_list("id", "version_item_id", "list_summary")
-    for result_id, item_id, summary in results:
+    results = (
+        ScenarioResult.objects.filter(run_id=source_run_id).order_by("id")
+        .values_list("id", "version_item_id", "list_summary")
+    )
+    for source_result_id, item_id, summary in results:
         for rep in range(1, _rep_count(summary or {}) + 1):
             transcripts += 1
             item = f"{item_id}#{rep}"
             if item not in by_item:
                 continue
+            result_id = here.get(item_id)
             unsure_only = all(label.verdict == UNSURE for label in by_item[item])
             reviewers = UNSURE if unsure_only else consensus.get(item)
             judge = engine.judge_level(verdicts[item], scale) if item in verdicts else None
             rows.append({
                 "item": item, "result_id": result_id, "rep": rep, "version_item_id": item_id,
+                "source_run_id": source_run_id, "source_result_id": source_result_id,
                 "reviewers": reviewers, "judge": judge,
                 "compared": reviewers in levels and judge in levels,
                 "labels": by_item[item],
