@@ -105,6 +105,12 @@ changing one creates a new revision, and they travel with export and import.
 The Scenarios page shows them, and the result page shows them to workspace
 members (not on public experiment pages). A grounding line that is a web
 address or a DOI is a link that opens in a new tab; any other line stays text.
+The `source_url` of each fact in `metadata.facts` (the dated facts of a
+SimpleAudit pack, which the fact-check judge reads) is shown the same way,
+as "Fact sources", to the same readers; no other metadata text is scanned
+for links. Importing a SimpleAudit pack (`infra.seed.import_scenario_pack`)
+keeps each scenario's metadata in its revision and in its content hash, as
+the JSON import does.
 
 Rules:
 
