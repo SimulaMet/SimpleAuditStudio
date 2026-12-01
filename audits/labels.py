@@ -241,6 +241,23 @@ def _same_transcript_runs(project_id: int, source_run_id: int) -> list[AuditRun]
     return list(AuditRun.objects.filter(pk__in=found).order_by("id"))
 
 
+def read_labels(labels, scale: str) -> dict[tuple, HumanLabel]:
+    """The label SimpleAudit reads for each reviewer and transcript on
+    ``scale``, as ``infra.engine.calibrate_judges`` picks it: a label on
+    ``scale`` wins over one read from another scale, a label no reading
+    reaches is skipped, and Unsure needs no reading. Keyed
+    ``(reviewer id, "<version item id>#<repetition>")``."""
+    from infra import engine
+
+    labels = list(labels)
+    readable = {name: engine.scale_reads(name, scale) for name in {label.scale for label in labels}}
+    read: dict[tuple, HumanLabel] = {}
+    for label in sorted(labels, key=lambda label: label.scale == scale):
+        if label.verdict == UNSURE or readable[label.scale]:
+            read[(label.created_by_id, f"{label.result.version_item_id}#{label.rep}")] = label
+    return read
+
+
 def calibration(run: AuditRun) -> dict | None:
     """How each judge tried on ``run``'s transcripts agrees with their human labels.
 
@@ -277,13 +294,9 @@ def calibration(run: AuditRun) -> dict | None:
     # read from another scale, Unsure left out, and only on a transcript that
     # has a reference label. ``k`` of them were given blind.
     consensus = (report["reference"] or {}).get("consensus") or {}
-    readable = {name: engine.scale_reads(name, scale) for name in {label.scale for label in labels}}
-    read: dict[tuple, HumanLabel] = {}
-    for label in sorted(labels, key=lambda label: label.scale == scale):
-        if label.verdict == UNSURE or readable[label.scale]:
-            read[(label.created_by_id, f"{label.result.version_item_id}#{label.rep}")] = label
     compared = [
-        label for (_, item), label in read.items() if label.verdict != UNSURE and item in consensus
+        label for (_, item), label in read_labels(labels, scale).items()
+        if label.verdict != UNSURE and item in consensus
     ]
     blind = {"k": sum(1 for label in compared if label.blind), "n": len(compared)}
     return {**report, "scale": scale, "rows": rows, "blind": blind}
@@ -298,8 +311,8 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
     none for it yet), ``source_run_id`` and ``source_result_id`` (the result
     that holds the transcript), ``reviewers`` (the reference
     label of ``report``: the reviewers' median, as the agreement numbers
-    use; ``unsure`` when every label is Unsure; ``None`` when no label can be
-    read on the page's scale), ``judge`` (this run's verdict as a level of
+    use; ``unsure`` when every label read on the page's scale is Unsure;
+    ``None`` when no label can be read on it), ``judge`` (this run's verdict as a level of
     that scale, ``infra.engine.judge_level``), ``compared`` (both are levels
     of the scale) and ``labels`` (each reviewer's label and comment).
 
@@ -315,9 +328,17 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
     levels = list((report or {}).get("levels") or run_scale(run)["levels"])
     consensus = ((report or {}).get("reference") or {}).get("consensus") or {}
     by_item: dict[str, list[HumanLabel]] = {}
-    labels = HumanLabel.objects.filter(result__run_id=transcript_run_id(run.id)).select_related("result", "created_by")
-    for label in labels.order_by("created_at"):
+    labels = list(
+        HumanLabel.objects.filter(result__run_id=transcript_run_id(run.id))
+        .select_related("result", "created_by").order_by("created_at")
+    )
+    for label in labels:
         by_item.setdefault(f"{label.result.version_item_id}#{label.rep}", []).append(label)
+    # What each reviewer's label on a transcript reads as here: a transcript
+    # is Unsure when every label read on it is, as SimpleAudit counts it.
+    read_by_item: dict[str, list[HumanLabel]] = {}
+    for (_, item), label in read_labels(labels, scale).items():
+        read_by_item.setdefault(item, []).append(label)
     verdicts = _verdicts(run.id)
     # When SimpleAudit cannot read this run's verdicts on the page's scale it
     # refuses the judge (its agreement row has no ``coverage``); the table
@@ -342,8 +363,9 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
             if item not in by_item:
                 continue
             result_id = here.get(item_id)
-            unsure_only = all(label.verdict == UNSURE for label in by_item[item])
-            reviewers = UNSURE if unsure_only else consensus.get(item)
+            read = read_by_item.get(item, [])
+            unsure_only = bool(read) and all(label.verdict == UNSURE for label in read)
+            reviewers = consensus.get(item) or (UNSURE if unsure_only else None)
             judge = engine.judge_level(verdicts[item], scale) if item in verdicts else None
             rows.append({
                 "item": item, "result_id": result_id, "rep": rep, "version_item_id": item_id,

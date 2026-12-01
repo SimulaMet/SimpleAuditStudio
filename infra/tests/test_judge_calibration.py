@@ -338,3 +338,13 @@ class UnreadableJudgeTests(CalibrationTestCase):
         current = next(row for row in report["rows"] if row["run"].id == run.id)
         self.assertNotIn("coverage", current)
         self.assertEqual(label_overview(run, report)["table"]["compared"], 0)
+
+
+class UnsureBesideOtherScaleTests(CalibrationTestCase):
+    def test_unsure_beside_a_label_on_another_scale_counts_as_unsure(self):
+        _, regraded = self._verdict_rejudge(("pass", "fail", "pass"))
+        self._label(regraded[1], "fail")
+        self._label(self.results[1], "unsure")
+        self._label(self.results[0], "pass")
+        report = calibration(self.run)
+        self.assertEqual(label_overview(self.run, report)["unsure"], report["reference"]["n_unsure"])
