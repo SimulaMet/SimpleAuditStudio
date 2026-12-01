@@ -6042,6 +6042,11 @@ class RunResultReviewView(ProjectMixin, RunResultView):
             rep["revealed"] = mine is not None
             # The comment box: after a label the judge's verdict does not
             # match, after Unsure, and wherever a comment already exists.
+            # Other reviewers' labels, for the list under the judge's part:
+            # the reviewer's own label is already in the box above it.
+            rep["others"] = {
+                "index": rep["index"], "human_labels": [label for label in rep.get("human_labels", []) if label is not mine],
+            }
             rep["show_comment"] = mine is not None and (
                 mine.verdict == UNSURE or mine.verdict != levels.get(rep["index"]) or bool(mine.comment)
             )

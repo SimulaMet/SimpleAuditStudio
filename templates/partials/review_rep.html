@@ -45,7 +45,7 @@ show_comment), run, sr, label_scale, label_choices and the scenario fields.
   <div class="space-y-4" data-testid="review-judge">
     <h2 class="text-sm font-semibold text-gray-300">Judge's assessment</h2>
     {% include "partials/result_rep_panel.html" with without_transcript=True %}
-    {% include "partials/human_labels.html" with can_label=False %}
+    {% include "partials/human_labels.html" with can_label=False rep=rep.others %}
   </div>
   {% else %}
   <p class="text-xs text-gray-500 bg-surface-raised rounded-xl border border-gray-800 px-4 py-3" data-testid="review-judge-hidden">The judge's assessment is shown once you have labelled this transcript.</p>

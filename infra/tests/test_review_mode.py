@@ -386,3 +386,17 @@ class NextRepetitionTests(ReviewTestCase):
         for rep in (1, 2):
             self._click(self.repeated, "pass", rep=rep)
         self.assertEqual(self._location(self._click(self.repeated, "pass", rep=3)), "rep-3")
+
+
+class OwnLabelOnceTests(ReviewTestCase):
+    """Smaller point from kelkalot's review on #127 (own comment shown twice); the tests are ours."""
+
+    def test_own_comment_shows_once_after_the_reveal(self):
+        self._click(self.single, "pass", comment="Judge too strict on this one.")
+        html = self.client.get(self._review(self.single)).content.decode()
+        self.assertEqual(html.count("Judge too strict on this one."), 1)
+
+    def test_other_reviewers_labels_are_still_listed(self):
+        set_label(result=self.single, rep=1, user=self._member("other", "admin"), verdict="low", comment="Other view.")
+        self._click(self.single, "pass")
+        self.assertContains(self.client.get(self._review(self.single)), "Other view.", count=1)
