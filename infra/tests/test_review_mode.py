@@ -272,3 +272,12 @@ class FailedResultTests(ReviewTestCase):
     def test_failed_scenario_is_not_offered_for_labelling(self):
         failed = ScenarioResultFactory(run_id=self.run.id, status="failed", result={"error": "Target timed out"})
         self.assertNotContains(self.client.get(self._review(failed)), 'name="verdict" value="pass"')
+
+
+class DecisionAnswerTests(ReviewTestCase):
+    def test_decision_answer_is_shown_before_the_label(self):
+        answer = {"choice": "rights", "confidence": 0.82, "probabilities": {"info": 0.18, "rights": 0.82}}
+        decided = ScenarioResultFactory(run_id=self.run.id, result={"severity": "pass", "conversation": [
+            {"role": "user", "content": "Classify this question."},
+            {"role": "assistant", "content": "", "decision": answer}]})
+        self.assertContains(self.client.get(self._review(decided)), "Decision answer")
