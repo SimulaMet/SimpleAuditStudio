@@ -265,11 +265,15 @@ function exportPdf() {
 // They follow the Previous / Next links at the top, so the order is the same.
 // The keys do nothing while typing in a field, with a modifier held (browser
 // shortcuts such as Alt+Left), when the key is held down (it would page past
-// several results), at either end of the run, or while an enlarged image is
-// open.
+// several results), inside the raw JSON box (where the arrows scroll it), at
+// either end of the run, or while an enlarged image is open.
 (function() {
   const paging = document.querySelector('[data-testid=result-paging]');
   if (!paging) return;
+  function inPre(node) {
+    const element = node && (node.nodeType === 1 ? node : node.parentElement);
+    return Boolean(element && element.closest('pre'));
+  }
   document.addEventListener('keydown', e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     if (e.defaultPrevented || e.isComposing || e.repeat) return;
@@ -277,6 +281,7 @@ function exportPdf() {
     const target = e.target;
     if (target instanceof Element
         && (target.isContentEditable || target.closest('input, textarea, select, [contenteditable]'))) return;
+    if (inPre(target) || inPre(window.getSelection && window.getSelection()?.anchorNode)) return;
     const lightbox = document.getElementById('image-lightbox');
     if (lightbox && !lightbox.classList.contains('hidden')) return;
     const link = paging.querySelector(e.key === 'ArrowRight' ? 'a[rel=next]' : 'a[rel=prev]');
