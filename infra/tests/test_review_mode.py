@@ -1,7 +1,7 @@
 """Review mode: label a transcript first, read the judge's assessment afterwards."""
 from django.test import Client, TestCase
 
-from audits.labels import set_label
+from audits.labels import calibration, set_label
 from audits.models import HumanLabel
 from infra.tests.factories import (
     AuditRunFactory,
@@ -298,3 +298,14 @@ class ReviewButtonTests(ReviewTestCase):
         response = self.client.get(f"/runs/{run.id}/review/", follow=True)
         self.assertNotContains(response, "You have labelled every transcript of this run.")
         self.assertContains(response, "more are on their way")
+
+
+class BlindCountTests(ReviewTestCase):
+    def test_blind_count_is_one_per_reviewer_and_transcript(self):
+        judge = {"spec": {"base": "pass_fail"}, "criteria": "c"}
+        rejudge = AuditRunFactory(project=self.project, judge_config_snapshot={"judge": judge},
+                                  runtime_metadata={"rejudged_from": {"run_id": self.run.id, "name": "x"}})
+        regraded = ScenarioResultFactory(run_id=rejudge.id, version_item_id=self.single.version_item_id)
+        self._click(self.single, "high")
+        self.client.post(f"/runs/{rejudge.id}/results/{regraded.id}/label/", {"rep": "1", "verdict": "fail", "review": "1"})
+        self.assertEqual(calibration(self.run)["blind"], {"k": 1, "n": 1})   # today {"k": 2, "n": 2}

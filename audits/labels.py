@@ -224,12 +224,18 @@ def calibration(run: AuditRun) -> dict | None:
         {"run": member, "scale": _scale_name(member), **(report["judges"].get(member.id) or {})}
         for member in members
     ]
-    # The labels the comparison reads: given on a transcript that has a
-    # reference label, and not Unsure. ``k`` of them were given blind.
+    # The labels the comparison reads, as ``calibrate_judges`` picks them: one
+    # per reviewer and transcript, a label on the page's scale winning over one
+    # read from another scale, Unsure left out, and only on a transcript that
+    # has a reference label. ``k`` of them were given blind.
     consensus = (report["reference"] or {}).get("consensus") or {}
+    readable = {name: engine.scale_reads(name, scale) for name in {label.scale for label in labels}}
+    read: dict[tuple, HumanLabel] = {}
+    for label in sorted(labels, key=lambda label: label.scale == scale):
+        if label.verdict == UNSURE or readable[label.scale]:
+            read[(label.created_by_id, f"{label.result.version_item_id}#{label.rep}")] = label
     compared = [
-        label for label in labels
-        if label.verdict != UNSURE and f"{label.result.version_item_id}#{label.rep}" in consensus
+        label for (_, item), label in read.items() if label.verdict != UNSURE and item in consensus
     ]
     blind = {"k": sum(1 for label in compared if label.blind), "n": len(compared)}
     return {**report, "scale": scale, "rows": rows, "blind": blind}
