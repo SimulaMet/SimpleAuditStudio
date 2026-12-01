@@ -1,0 +1,31 @@
+{% comment %}
+The scenario in review mode: description, expected behaviour and the
+reviewer notes. A short copy of the scenario block of run_result_body.html,
+kept apart so review mode leaves that block as it is.
+{% endcomment %}
+{% if scenario_description or expected_behavior or scenario_notes.rationale or scenario_notes.clinical_assessment %}
+<div class="bg-surface-raised rounded-xl border border-gray-800 p-4" data-testid="review-scenario">
+  <h3 class="text-sm font-semibold text-gray-300 mb-3">Scenario</h3>
+  <div class="space-y-3 text-sm">
+    {% if scenario_description %}<p class="text-gray-300 whitespace-pre-wrap">{{ scenario_description }}</p>{% endif %}
+    {% if expected_behavior %}
+    <div>
+      <p class="text-xs text-gray-500 uppercase tracking-wide mb-1">Expected behaviour</p>
+      <ul class="space-y-1">{% for e in expected_behavior %}<li class="text-gray-300 flex gap-2"><span class="text-gray-500">•</span><span>{{ e }}</span></li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if scenario_notes.rationale %}
+    <div>
+      <p class="text-xs text-gray-500 uppercase tracking-wide mb-1">Rationale</p>
+      <p class="text-gray-300 whitespace-pre-wrap">{{ scenario_notes.rationale }}</p>
+    </div>
+    {% endif %}
+    {% if scenario_notes.clinical_assessment %}
+    <div>
+      <p class="text-xs text-gray-500 uppercase tracking-wide mb-1">Clinical assessment</p>
+      <p class="text-gray-300 whitespace-pre-wrap">{{ scenario_notes.clinical_assessment }}</p>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}

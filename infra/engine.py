@@ -1782,6 +1782,32 @@ def label_scale(name: str, criteria: str = "") -> dict[str, Any]:
         "levels": list(scale.levels),
         "rubric": scale.rubric(criteria or None) if scale.definitions else None,
     }
+def judge_level(trial: dict[str, Any], scale: str) -> str:
+    """What a judge stored for one transcript, as a level of ``scale``.
+
+    ``trial`` holds ``severity`` and, for a pass/fail judge, its ``verdict``
+    and ``verdict_scale`` (``audits.events.result_projection``). It is read
+    as ``simpleaudit.calibration`` reads a stored verdict: the severity on
+    the ladder, else the pass/fail verdict (or the severity) read onto
+    ``scale``. ``ERROR``, ``ungraded`` and a value ``scale`` cannot read
+    stay as they are, so they match no level.
+    """
+    _ensure_engine_available()
+    from simpleaudit.calibration import get_scale
+    from simpleaudit.utils import UNGRADED, normalize_severity
+
+    on = get_scale(scale)
+    severity = normalize_severity(trial.get("severity") or "ERROR")
+    if on.name == "severity" or severity in ("ERROR", UNGRADED):
+        return severity
+    try:
+        if trial.get("verdict_scale"):
+            return on.read(str(trial.get("verdict") or "").strip().lower(), trial["verdict_scale"])
+        return on.read(severity, "severity")
+    except ValueError:
+        return severity
+
+
 def calibrate_judges(
     verdicts: dict[Any, dict[str, dict[str, Any]]],
     raters: list[list[tuple[str, str, str]]],

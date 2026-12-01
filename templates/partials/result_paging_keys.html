@@ -1,0 +1,26 @@
+{% comment %}Arrow keys for the Previous / Next links of a result page (data-testid result-paging).{% endcomment %}
+<script>
+// Arrow keys: Right opens the next result of the run, Left the previous one.
+// They follow the Previous / Next links at the top, so the order is the same.
+// The keys do nothing while typing in a field, with a modifier held (browser
+// shortcuts such as Alt+Left), at either end of the run, or while an enlarged
+// image is open.
+(function() {
+  const paging = document.querySelector('[data-testid=result-paging]');
+  if (!paging) return;
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.defaultPrevented || e.isComposing) return;
+    if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+    const target = e.target;
+    if (target instanceof Element
+        && (target.isContentEditable || target.closest('input, textarea, select, [contenteditable]'))) return;
+    const lightbox = document.getElementById('image-lightbox');
+    if (lightbox && !lightbox.classList.contains('hidden')) return;
+    const link = paging.querySelector(e.key === 'ArrowRight' ? 'a[rel=next]' : 'a[rel=prev]');
+    if (!link) return;
+    e.preventDefault();
+    window.location.assign(link.href);
+  });
+})();
+</script>

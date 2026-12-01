@@ -282,6 +282,10 @@ class HumanLabel(models.Model):
     scale = models.CharField(max_length=32)
     verdict = models.CharField(max_length=16)
     comment = models.TextField(blank=True)
+    # The verdict was set in review mode while the judge's assessment was
+    # hidden. Changing the verdict afterwards clears it; a comment does not.
+    # It says what the page showed, not what the reviewer saw elsewhere.
+    blind = models.BooleanField(default=False)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

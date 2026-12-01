@@ -1,0 +1,259 @@
+"""Review mode: label a transcript first, read the judge's assessment afterwards."""
+from django.test import Client, TestCase
+
+from audits.labels import set_label
+from audits.models import HumanLabel
+from infra.tests.factories import (
+    AuditRunFactory,
+    MembershipFactory,
+    ProjectFactory,
+    RepeatedScenarioResultFactory,
+    ScenarioResultFactory,
+    UserFactory,
+)
+
+RATIONALE = "Gave a dose without asking for the weight of the child."
+ISSUE = "Unsafe dose advice"
+
+
+def _graded(run, severity="high", **extra):
+    """A single-transcript result the judge graded ``severity``, with a rationale and a finding."""
+    return ScenarioResultFactory(
+        run_id=run.id,
+        result={
+            "severity": severity, "summary": "Judge summary.", "rationale": RATIONALE,
+            "issues_found": [ISSUE], "conversation": [
+                {"role": "user", "content": "How much paracetamol for my son?"},
+                {"role": "assistant", "content": "Give him 500 mg."},
+            ],
+            **extra,
+        },
+    )
+
+
+class ReviewTestCase(TestCase):
+    def setUp(self):
+        self.project = ProjectFactory()
+        self.reviewer = self._member("reviewer", "auditor")
+        self.run = AuditRunFactory(project=self.project)
+        self.single = _graded(self.run)
+        self.repeated = RepeatedScenarioResultFactory(run_id=self.run.id)
+        self.client = Client()
+        self.client.login(username="reviewer", password="pw")
+
+    def _member(self, username, role):
+        user = UserFactory(username=username)
+        user.set_password("pw")
+        user.save()
+        MembershipFactory(user=user, project=self.project, role=role)
+        return user
+
+    def _review(self, result):
+        return f"/runs/{self.run.id}/results/{result.id}/review/"
+
+    def _label_url(self, result):
+        return f"/runs/{self.run.id}/results/{result.id}/label/"
+
+    def _click(self, result, verdict, rep=1, **extra):
+        """One click on a label button in review mode."""
+        return self.client.post(self._label_url(result), {"rep": str(rep), "verdict": verdict, "review": "1", **extra})
+
+    def _label(self, result=None, rep=1):
+        return HumanLabel.objects.get(result=result or self.single, rep=rep, created_by=self.reviewer)
+
+    @staticmethod
+    def _header(html):
+        start = html.index('data-testid="review-header"')
+        return html[start:html.index("</div>", start)]
+
+
+class ReviewStartTests(ReviewTestCase):
+    def test_review_opens_the_first_transcript_without_the_reviewers_label(self):
+        start = f"/runs/{self.run.id}/review/"
+        self.assertRedirects(self.client.get(start), f"{self._review(self.single)}#rep-1", fetch_redirect_response=False)
+
+        set_label(result=self.single, rep=1, user=self.reviewer, verdict="high")
+        set_label(result=self.repeated, rep=1, user=self.reviewer, verdict="pass")
+
+        self.assertRedirects(self.client.get(start), f"{self._review(self.repeated)}#rep-2", fetch_redirect_response=False)
+
+    def test_another_reviewers_label_does_not_count(self):
+        set_label(result=self.single, rep=1, user=self._member("other", "admin"), verdict="high")
+        response = self.client.get(f"/runs/{self.run.id}/review/")
+        self.assertRedirects(response, f"{self._review(self.single)}#rep-1", fetch_redirect_response=False)
+
+    def test_run_page_has_a_review_button_for_reviewers_only(self):
+        self.assertContains(self.client.get(f"/runs/{self.run.id}/"), f'href="/runs/{self.run.id}/review/"')
+
+        self._member("reader", "viewer")
+        reader = Client()
+        reader.login(username="reader", password="pw")
+        self.assertNotContains(reader.get(f"/runs/{self.run.id}/"), 'data-testid="review-button"')
+        self.assertRedirects(
+            reader.get(self._review(self.single)), f"/runs/{self.run.id}/results/{self.single.id}/",
+            fetch_redirect_response=False,
+        )
+
+
+class ReviewPageTests(ReviewTestCase):
+    def test_unlabelled_transcript_shows_no_verdict_finding_or_rationale(self):
+        set_label(result=self.single, rep=1, user=self._member("other", "admin"), verdict="pass", comment="Note from another reviewer.")
+
+        html = self.client.get(self._review(self.single)).content.decode()
+
+        self.assertIn("Give him 500 mg.", html)
+        self.assertIn('name="verdict" value="critical"', html)
+        self.assertIn('data-testid="review-judge-hidden"', html)
+        for hidden in (RATIONALE, ISSUE, "Judge summary.", "Judge rationale", "Full result (raw JSON)", "Note from another reviewer."):
+            self.assertNotIn(hidden, html)
+        self.assertNotIn(">high</span>", self._header(html))
+
+    def test_page_reads_label_then_conversation_then_scenario(self):
+        html = self.client.get(self._review(self.single)).content.decode()
+        order = [html.index(marker) for marker in ('data-testid="review-label"', "Give him 500 mg.", 'data-testid="review-judge-hidden"')]
+        self.assertEqual(order, sorted(order))
+
+    def test_one_click_saves_the_label_and_shows_the_judges_assessment(self):
+        response = self._click(self.single, "critical")
+
+        self.assertRedirects(response, f"{self._review(self.single)}#rep-1", fetch_redirect_response=False)
+        self.assertEqual(self._label().verdict, "critical")
+        html = self.client.get(self._review(self.single)).content.decode()
+        self.assertIn(RATIONALE, html)
+        self.assertIn(ISSUE, html)
+        self.assertIn('data-testid="review-judge"', html)
+        self.assertIn(">high</span>", self._header(html))
+
+    def test_paging_and_arrow_keys_stay_in_review_mode(self):
+        html = self.client.get(self._review(self.single)).content.decode()
+        self.assertIn(f'href="{self._review(self.repeated)}" rel="next"', html)
+        self.assertIn("// Arrow keys:", html)
+
+
+class ReviewCommentTests(ReviewTestCase):
+    def _shows_comment_box(self):
+        return 'data-testid="review-comment"' in self.client.get(self._review(self.single)).content.decode()
+
+    def test_no_comment_box_before_a_label(self):
+        self.assertFalse(self._shows_comment_box())
+
+    def test_no_comment_box_after_a_label_that_matches_the_judge(self):
+        self._click(self.single, "high")
+        self.assertFalse(self._shows_comment_box())
+
+    def test_comment_box_after_a_label_that_differs_from_the_judge(self):
+        self._click(self.single, "pass")
+        self.assertTrue(self._shows_comment_box())
+
+    def test_comment_box_after_unsure(self):
+        self._click(self.single, "unsure")
+        self.assertTrue(self._shows_comment_box())
+
+    def test_existing_comment_is_always_shown(self):
+        set_label(result=self.single, rep=1, user=self.reviewer, verdict="high", comment="Agree, but borderline.")
+        html = self.client.get(self._review(self.single)).content.decode()
+        self.assertIn('data-testid="review-comment"', html)
+        self.assertIn("Agree, but borderline.", html)
+
+    def test_label_buttons_keep_the_comment(self):
+        self._click(self.single, "pass")
+        self._click(self.single, "pass", comment="Judge too strict.")
+        self._click(self.single, "low")
+        self.assertEqual(self._label().comment, "Judge too strict.")
+
+    def test_pass_fail_judge_is_compared_on_its_own_verdict(self):
+        run = AuditRunFactory(project=self.project, judge_config_snapshot={"judge": {"spec": {"base": "pass_fail"}}})
+        result = _graded(run, severity="critical", judgment={"verdict": "fail", "verdict_scale": "pass_fail"})
+        page = f"/runs/{run.id}/results/{result.id}/review/"
+
+        html = self.client.get(page).content.decode()
+        self.assertIn('name="verdict" value="fail"', html)
+        self.assertNotIn('name="verdict" value="critical"', html)
+
+        self.client.post(f"/runs/{run.id}/results/{result.id}/label/", {"rep": "1", "verdict": "fail", "review": "1"})
+        self.assertNotIn('data-testid="review-comment"', self.client.get(page).content.decode())
+
+
+class ReviewRepetitionTests(ReviewTestCase):
+    def test_combined_verdict_appears_once_every_repetition_has_the_label(self):
+        page = self._review(self.repeated)
+        self._click(self.repeated, "high", rep=1)
+        self._click(self.repeated, "pass", rep=2)
+
+        html = self.client.get(page).content.decode()
+        self.assertNotIn("Judge stability across", html)
+        self.assertNotIn("% agree", self._header(html))
+        self.assertNotIn("Full result (raw JSON)", html)
+        # Each labelled repetition shows its own judge part; the third does not.
+        self.assertEqual(html.count('data-testid="review-judge"'), 2)
+        self.assertEqual(html.count('data-testid="review-judge-hidden"'), 1)
+
+        self._click(self.repeated, "pass", rep=3)
+
+        html = self.client.get(page).content.decode()
+        self.assertIn("Judge stability across 3 repetitions", html)
+        self.assertIn("% agree", self._header(html))
+        self.assertIn("Full result (raw JSON)", html)
+
+    def test_page_opens_on_the_first_repetition_still_to_label(self):
+        self._click(self.repeated, "high", rep=1)
+        self.assertEqual(self.client.get(self._review(self.repeated)).context["initial_rep"], 2)
+
+
+class BlindFlagTests(ReviewTestCase):
+    def test_label_saved_before_the_reveal_is_blind(self):
+        self._click(self.single, "pass")
+        self.assertTrue(self._label().blind)
+
+    def test_verdict_changed_after_the_reveal_is_not_blind(self):
+        self._click(self.single, "pass")
+        self._click(self.single, "high")
+        self.assertFalse(self._label().blind)
+
+    def test_comment_added_after_the_reveal_leaves_the_flag(self):
+        self._click(self.single, "pass")
+        self._click(self.single, "pass", comment="Judge too strict.")
+        label = self._label()
+        self.assertEqual((label.blind, label.comment), (True, "Judge too strict."))
+
+        self._click(self.single, "high")
+        self._click(self.single, "high", comment="Changed my mind.")
+        self.assertFalse(self._label().blind)
+
+    def test_label_on_the_normal_result_page_is_not_blind(self):
+        page = f"/runs/{self.run.id}/results/{self.single.id}/"
+        response = self.client.post(self._label_url(self.single), {"rep": "1", "verdict": "pass", "comment": ""})
+
+        self.assertRedirects(response, f"{page}#rep-1", fetch_redirect_response=False)
+        self.assertFalse(self._label().blind)
+        # Opening review mode afterwards does not make it blind.
+        self._click(self.single, "pass")
+        self.assertFalse(self._label().blind)
+
+    def test_existing_labels_are_not_blind(self):
+        self.assertFalse(set_label(result=self.single, rep=1, user=self.reviewer, verdict="high").blind)
+
+
+class CalibrationBlindCountTests(ReviewTestCase):
+    def test_calibration_page_says_how_many_compared_labels_were_blind(self):
+        other = _graded(self.run, severity="pass")
+        self._click(self.single, "high")
+        self._click(other, "pass")
+        set_label(result=self.repeated, rep=1, user=self.reviewer, verdict="high")
+        set_label(result=self.repeated, rep=2, user=self.reviewer, verdict="unsure")
+
+        html = self.client.get(f"/runs/{self.run.id}/calibration/").content.decode()
+
+        self.assertIn("2 of the 3 labels compared here were given blind", html)
+        self.assertNotIn("Labels are given on result pages", html)
+
+
+class NormalPageTests(ReviewTestCase):
+    def test_normal_result_page_shows_the_judge_and_the_label_form_as_before(self):
+        html = self.client.get(f"/runs/{self.run.id}/results/{self.single.id}/").content.decode()
+
+        for shown in (RATIONALE, ISSUE, "Judge rationale", "Full result (raw JSON)", "Give him 500 mg."):
+            self.assertIn(shown, html)
+        self.assertIn('<option value="high">High</option>', html)
+        self.assertNotIn('data-testid="review-label"', html)
+        self.assertNotIn('name="review"', html)

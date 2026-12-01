@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block title %}Review: {{ scenario_name }} — {{ run.name }} (Run #{{ run.id }}){% endblock %}
+{% block content %}
+{% include "partials/run_result_review_body.html" %}
+{% endblock %}

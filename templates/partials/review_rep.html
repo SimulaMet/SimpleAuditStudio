@@ -1,0 +1,50 @@
+{% comment %}
+One transcript in review mode, top to bottom: the label buttons, the
+conversation, the scenario, then the judge's assessment once the reviewer
+has labelled it. Context: rep (see RunResultReviewView: my_label, revealed,
+show_comment), run, sr, label_scale, label_choices and the scenario fields.
+{% endcomment %}
+<div class="space-y-4">
+  <div class="bg-surface-raised rounded-xl border border-accent/30 p-4 no-print" data-testid="review-label">
+    <h2 class="text-sm font-semibold text-gray-300">Your label</h2>
+    {% if label_scale.rubric %}
+    <details class="text-xs text-gray-400 mt-1">
+      <summary class="cursor-pointer text-gray-500">Rules for this label</summary>
+      <p class="mt-2 whitespace-pre-wrap">{{ label_scale.rubric }}</p>
+    </details>
+    {% endif %}
+    <form method="post" action="{% url 'run_result_label' run.id sr.id %}" class="mt-3 flex flex-wrap gap-2">
+      {% csrf_token %}
+      <input type="hidden" name="rep" value="{{ rep.index }}">
+      <input type="hidden" name="review" value="1">
+      {% for value in label_choices %}
+      <button type="submit" name="verdict" value="{{ value }}" aria-pressed="{% if rep.my_label.verdict == value %}true{% else %}false{% endif %}"
+              class="px-4 py-2 rounded-lg text-sm font-medium border transition-colors {% if rep.my_label.verdict == value %}bg-accent text-white border-accent{% else %}bg-surface-overlay text-gray-300 border-gray-700 hover:border-accent{% endif %}">{{ value|capfirst }}</button>
+      {% endfor %}
+    </form>
+    {% if rep.show_comment %}
+    <form method="post" action="{% url 'run_result_label' run.id sr.id %}" class="mt-3 space-y-2" data-testid="review-comment">
+      {% csrf_token %}
+      <input type="hidden" name="rep" value="{{ rep.index }}">
+      <input type="hidden" name="review" value="1">
+      <input type="hidden" name="verdict" value="{{ rep.my_label.verdict }}">
+      <textarea name="comment" rows="2" maxlength="5000" aria-label="Comment" placeholder="Why your label differs from the judge's, or why you are unsure" class="w-full bg-surface-overlay border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-gray-200">{{ rep.my_label.comment }}</textarea>
+      <button type="submit" class="px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium hover:bg-accent-hover">Save comment</button>
+    </form>
+    {% endif %}
+  </div>
+
+  {% include "partials/rep_transcript.html" %}
+
+  {% include "partials/review_scenario.html" %}
+
+  {% if rep.revealed %}
+  <div class="space-y-4" data-testid="review-judge">
+    <h2 class="text-sm font-semibold text-gray-300">Judge's assessment</h2>
+    {% include "partials/result_rep_panel.html" with without_transcript=True %}
+    {% include "partials/human_labels.html" with can_label=False %}
+  </div>
+  {% else %}
+  <p class="text-xs text-gray-500 bg-surface-raised rounded-xl border border-gray-800 px-4 py-3" data-testid="review-judge-hidden">The judge's assessment is shown once you have labelled this transcript.</p>
+  {% endif %}
+</div>

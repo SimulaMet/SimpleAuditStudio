@@ -1,7 +1,8 @@
 {% load json_filters %}
 {% comment %}
 One judged conversation on the scenario result page: a repetition, or the
-whole result of a single-rep run. Context: rep (see infra.ui._rep_view).
+whole result of a single-rep run. Context: rep (see infra.ui._rep_view);
+without_transcript leaves out the conversation and images (review mode shows them first).
 {% endcomment %}
 <div class="space-y-4">
   
@@ -255,21 +256,7 @@ whole result of a single-rep run. Context: rep (see infra.ui._rep_view).
   </div>
   {% endif %}
 
-  {% if rep.conversation %}
-  <div class="bg-surface-raised rounded-xl border border-gray-800 p-4">
-    <h3 class="text-sm font-semibold text-gray-300 mb-3">Conversation <span class="text-gray-500 font-normal">({{ rep.turns }} turn{{ rep.turns|pluralize }})</span></h3>
-    <div class="space-y-3">
-      {% for m in rep.conversation %}
-      <div class="flex {% if m.is_target %}justify-end{% endif %}">
-        <div class="max-w-[92%] md:max-w-[80%] rounded-xl px-3 py-2.5 {% if m.is_target %}bg-blue-950/40 border border-blue-900/40{% else %}bg-surface-overlay/70 border border-gray-800{% endif %}">
-          <p class="text-[10px] uppercase tracking-wide font-semibold mb-1 {% if m.is_target %}text-blue-400{% else %}text-gray-500{% endif %}">{{ m.speaker }}{% if m.turn %} · turn {{ m.turn }}{% endif %}</p>
-          <p class="text-sm text-gray-200 whitespace-pre-wrap break-words">{{ m.content }}</p>
-        </div>
-      </div>
-      {% endfor %}
-    </div>
-  </div>
-  {% endif %}
+  {% if not without_transcript %}{% include "partials/rep_conversation.html" %}{% endif %}
 
   {% if rep.rationale %}
   <div class="bg-surface-raised rounded-xl border border-gray-800 p-4">
@@ -304,21 +291,7 @@ whole result of a single-rep run. Context: rep (see infra.ui._rep_view).
   </div>
   {% endif %}
 
-  {% if rep.images %}
-  <div class="bg-surface-raised rounded-xl border border-gray-800 p-4">
-    <h3 class="text-sm font-semibold text-gray-300 mb-3">Attached image{{ rep.images|length|pluralize }}</h3>
-    <div class="flex flex-wrap gap-3">
-      {% for uri in rep.images %}
-      <div class="max-w-[16rem]">
-        <img data-img-uri="{{ uri }}" alt="attached image"
-             class="file-preview-img max-h-40 rounded border border-gray-800 cursor-pointer bg-surface-overlay"
-             onerror="this.style.display='none'">
-        <div class="text-[10px] text-gray-500 font-mono truncate mt-1" title="{{ uri }}">{{ uri }}</div>
-      </div>
-      {% endfor %}
-    </div>
-  </div>
-  {% endif %}
+  {% if not without_transcript %}{% include "partials/rep_images.html" %}{% endif %}
 
   {% include "partials/agentic_raw.html" %}
 </div>

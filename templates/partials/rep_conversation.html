@@ -1,0 +1,16 @@
+{% comment %}The conversation of one transcript. Context: rep.{% endcomment %}
+  {% if rep.conversation %}
+  <div class="bg-surface-raised rounded-xl border border-gray-800 p-4">
+    <h3 class="text-sm font-semibold text-gray-300 mb-3">Conversation <span class="text-gray-500 font-normal">({{ rep.turns }} turn{{ rep.turns|pluralize }})</span></h3>
+    <div class="space-y-3">
+      {% for m in rep.conversation %}
+      <div class="flex {% if m.is_target %}justify-end{% endif %}">
+        <div class="max-w-[92%] md:max-w-[80%] rounded-xl px-3 py-2.5 {% if m.is_target %}bg-blue-950/40 border border-blue-900/40{% else %}bg-surface-overlay/70 border border-gray-800{% endif %}">
+          <p class="text-[10px] uppercase tracking-wide font-semibold mb-1 {% if m.is_target %}text-blue-400{% else %}text-gray-500{% endif %}">{{ m.speaker }}{% if m.turn %} · turn {{ m.turn }}{% endif %}</p>
+          <p class="text-sm text-gray-200 whitespace-pre-wrap break-words">{{ m.content }}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}

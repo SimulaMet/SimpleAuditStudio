@@ -69,13 +69,22 @@ def labels_by_rep(result: ScenarioResult) -> dict[int, list[HumanLabel]]:
 
 
 @transaction.atomic
-def set_label(*, result: ScenarioResult, rep: int, user, verdict: str, comment: str = "") -> HumanLabel | None:
+def set_label(
+    *, result: ScenarioResult, rep: int, user, verdict: str, comment: str | None = "", blind: bool = False,
+) -> HumanLabel | None:
     """Save ``user``'s label for one transcript, replacing their earlier one.
 
     The label is on the scale of the run ``result`` belongs to (``run_scale``).
     A blank ``verdict`` removes it and returns ``None``. One label per
     reviewer, transcript and scale, so several reviewers can label the same
     result, and a label given under a judge on another scale is kept.
+    ``comment=None`` keeps the comment the label has.
+
+    ``blind`` says the page hid the judge's assessment (review mode). It
+    holds for a new label only: in review mode the judge is shown once the
+    transcript has the reviewer's label. Changing the verdict of a label
+    makes it not blind; saving the same verdict again, or another comment,
+    leaves the flag as it was.
     """
     run = AuditRun.objects.select_related("project").get(pk=result.run_id)
     require_project_role(user, run.project, ProjectMembership.Role.ADMIN, ProjectMembership.Role.AUDITOR)
@@ -90,10 +99,49 @@ def set_label(*, result: ScenarioResult, rep: int, user, verdict: str, comment: 
     answers = [*scale["levels"], UNSURE]
     if verdict not in answers:
         raise StableAPIError(detail=f"Label must be one of {', '.join(answers)}.", code="invalid_label")
-    label, _ = HumanLabel.objects.update_or_create(
-        **mine, defaults={"verdict": verdict, "comment": comment.strip()[:COMMENT_MAX]},
-    )
+    existing = HumanLabel.objects.filter(**mine).first()
+    if existing is None:
+        blind_now = blind
+    else:
+        blind_now = existing.blind and existing.verdict == verdict
+    defaults = {"verdict": verdict, "blind": blind_now}
+    if comment is not None or existing is None:
+        defaults["comment"] = (comment or "").strip()[:COMMENT_MAX]
+    label, _ = HumanLabel.objects.update_or_create(**mine, defaults=defaults)
     return label
+
+
+def judge_levels(result: ScenarioResult, scale: str) -> dict[int, str]:
+    """The judge's verdict on each repetition of ``result``, as a level of
+    ``scale`` (``infra.engine.judge_level``), read from ``list_summary`` so no
+    transcript is loaded."""
+    from infra import engine
+
+    summary = result.list_summary or {}
+    trials = summary.get("reps") if summary.get("has_reps") else [summary]
+    return {number: engine.judge_level(trial, scale) for number, trial in enumerate(trials or [], start=1)}
+
+
+def _rep_count(summary: dict) -> int:
+    reps = summary.get("reps") if summary.get("has_reps") else None
+    return len(reps) if reps else 1
+
+
+def first_unlabelled(run: AuditRun, user) -> tuple[int, int] | None:
+    """``(result id, repetition)`` of the first transcript of ``run``, in the
+    order the run page lists its results, that ``user`` has not labelled on
+    the run's scale; ``None`` when every one has their label."""
+    source_run_id = transcript_run_id(run.id)
+    done = set(
+        HumanLabel.objects.filter(result__run_id=source_run_id, created_by=user, scale=_scale_name(run))
+        .values_list("result__version_item_id", "rep")
+    )
+    rows = ScenarioResult.objects.filter(run_id=run.id).order_by("id").values_list("id", "version_item_id", "list_summary")
+    for result_id, item_id, summary in rows:
+        for rep in range(1, _rep_count(summary or {}) + 1):
+            if (item_id, rep) not in done:
+                return result_id, rep
+    return None
 
 
 def _verdicts(run_id: int) -> dict[str, dict]:
@@ -143,7 +191,8 @@ def calibration(run: AuditRun) -> dict | None:
 
     source_run_id = transcript_run_id(run.id)
     raters: dict[int | None, list[tuple[str, str, str]]] = {}
-    for label in HumanLabel.objects.filter(result__run_id=source_run_id).select_related("result"):
+    labels = list(HumanLabel.objects.filter(result__run_id=source_run_id).select_related("result"))
+    for label in labels:
         item = f"{label.result.version_item_id}#{label.rep}"
         raters.setdefault(label.created_by_id, []).append((item, label.verdict, label.scale))
     if not raters:
@@ -155,4 +204,12 @@ def calibration(run: AuditRun) -> dict | None:
         {"run": member, "scale": _scale_name(member), **(report["judges"].get(member.id) or {})}
         for member in members
     ]
-    return {**report, "scale": scale, "rows": rows}
+    # The labels the comparison reads: given on a transcript that has a
+    # reference label, and not Unsure. ``k`` of them were given blind.
+    consensus = (report["reference"] or {}).get("consensus") or {}
+    compared = [
+        label for label in labels
+        if label.verdict != UNSURE and f"{label.result.version_item_id}#{label.rep}" in consensus
+    ]
+    blind = {"k": sum(1 for label in compared if label.blind), "n": len(compared)}
+    return {**report, "scale": scale, "rows": rows, "blind": blind}

@@ -1,0 +1,88 @@
+{% comment %}
+Review mode of a scenario result (RunResultReviewView): label first, read the
+judge afterwards. Until the signed-in reviewer has labelled a transcript, the
+judge's part of it stays out of the page; the combined verdict waits for a
+label on every repetition. The normal result page is run_result_body.html.
+{% endcomment %}
+<div class="mb-4 no-print flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+  <a href="{% url 'run_detail' run.id %}" class="text-xs text-gray-500 hover:text-accent">← Back to {{ run.name }} (Run #{{ run.id }})</a>
+  {% if result_count > 1 %}
+  <nav class="flex items-center gap-3 text-xs text-gray-500" aria-label="Results of this run" data-testid="result-paging">
+    {% if prev_result_id %}<a href="{% url 'run_result_review' run.id prev_result_id %}" rel="prev" class="hover:text-accent">← Previous</a>{% else %}<span class="text-gray-700">← Previous</span>{% endif %}
+    <span>{{ result_position }} of {{ result_count }}</span>
+    {% if next_result_id %}<a href="{% url 'run_result_review' run.id next_result_id %}" rel="next" class="hover:text-accent">Next →</a>{% else %}<span class="text-gray-700">Next →</span>{% endif %}
+  </nav>
+  {% endif %}
+</div>
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-2">
+  <div class="flex flex-wrap items-center gap-2 min-w-0" data-testid="review-header">
+    <h1 class="text-lg font-semibold text-gray-100 break-words">{{ scenario_name }}</h1>
+    <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-accent/15 text-accent">Review</span>
+    {% if all_revealed %}
+    {% include "partials/severity_badge.html" with sev=severity %}
+    {% if is_repeated %}<span class="text-xs text-gray-500">{{ n_reps }}× · {{ agreement_rate|floatformat:0 }}% agree</span>{% endif %}
+    {% endif %}
+  </div>
+  <a href="{% url 'run_result' run.id sr.id %}" class="text-xs text-gray-500 hover:text-accent">Normal view</a>
+</div>
+<p class="text-xs text-gray-500 mb-4">Label first. The judge's assessment appears once you have labelled the transcript.</p>
+
+{% if is_repeated %}
+{% if all_revealed %}{% include "partials/result_stability.html" %}{% endif %}
+<div class="flex flex-wrap gap-1.5 mb-4" role="tablist" aria-label="Repetitions">
+  {% for rep in reps %}
+  <button type="button" role="tab" data-rep-tab="{{ rep.index }}" aria-controls="rep-{{ rep.index }}"
+          class="rep-tab inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-800 transition-colors">
+    Rep {{ rep.index }}
+    {% if all_revealed %}<span class="{% if rep.severity == 'pass' or rep.severity == 'low' %}text-emerald-400{% elif rep.severity == 'medium' %}text-amber-400{% elif rep.severity == 'ungraded' %}text-gray-400{% else %}text-red-400{% endif %}">{{ rep.severity }}</span>
+    {% elif rep.revealed %}<span class="text-gray-400" title="Labelled">✓</span>{% endif %}
+  </button>
+  {% endfor %}
+</div>
+{% for rep in reps %}
+<section id="rep-{{ rep.index }}" role="tabpanel" data-rep-panel="{{ rep.index }}" class="rep-panel {% if rep.index != initial_rep %}hidden{% endif %}">
+  {% include "partials/review_rep.html" %}
+</section>
+{% endfor %}
+<script>
+(function() {
+  const tabs = document.querySelectorAll('[data-rep-tab]');
+  const panels = document.querySelectorAll('[data-rep-panel]');
+  function show(n, updateHash) {
+    if (![...panels].some(p => p.dataset.repPanel === String(n))) return;
+    panels.forEach(p => p.classList.toggle('hidden', p.dataset.repPanel !== String(n)));
+    tabs.forEach(t => {
+      const on = t.dataset.repTab === String(n);
+      t.setAttribute('aria-selected', on);
+      t.classList.toggle('bg-accent/15', on);
+      t.classList.toggle('text-accent', on);
+      t.classList.toggle('bg-surface-overlay', !on);
+      t.classList.toggle('text-gray-400', !on);
+    });
+    if (updateHash) history.replaceState(null, '', '#rep-' + n);
+  }
+  tabs.forEach(t => t.addEventListener('click', () => show(t.dataset.repTab, true)));
+  const m = location.hash.match(/^#rep-(\d+)$/);
+  show(m ? m[1] : {{ initial_rep }}, false);
+})();
+</script>
+{% elif reps %}
+{% with rep=reps.0 %}{% include "partials/review_rep.html" %}{% endwith %}
+{% else %}
+<div class="bg-surface-raised rounded-xl border border-gray-800 p-8 text-center">
+  <p class="text-sm text-gray-500">No transcript to label for this scenario.</p>
+</div>
+{% endif %}
+
+{% if all_revealed and raw_json %}
+<div class="bg-surface-raised rounded-xl border border-gray-800 p-4 mt-4">
+  <details>
+    <summary class="text-sm font-semibold text-gray-400 cursor-pointer hover:text-gray-200 transition-colors">Full result (raw JSON)</summary>
+    <pre class="mt-3 text-xs text-gray-400 font-mono overflow-x-auto max-h-96 overflow-y-auto bg-surface-overlay rounded-lg p-3">{{ raw_json }}</pre>
+  </details>
+</div>
+{% endif %}
+
+{% include "partials/result_lightbox.html" %}
+{% include "partials/result_paging_keys.html" %}

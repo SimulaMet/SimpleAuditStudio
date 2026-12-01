@@ -576,7 +576,8 @@ A reviewer's own verdict on one judged transcript, given on the result page:
 the reference a judge is checked against.
 
 Fields: `result_id`, `rep` (the repetition number the result page shows; 1 for
-a scenario run once), `scale`, `verdict`, `comment`, `created_by`, timestamps.
+a scenario run once), `scale`, `verdict`, `comment`, `blind`, `created_by`,
+timestamps.
 Unique on (`result_id`, `rep`, `scale`, `created_by`).
 
 `scale` is one of SimpleAudit's calibration scales, and `verdict` one of its
@@ -605,8 +606,18 @@ Rules:
   adds to them (`audits.labels.origin_result`). When the rejudge used a judge
   on another scale, its labels are kept beside the source's
 - `unsure` records that a reviewer looked and could not decide
-- the result page shows the judge's verdict next to the form, so these labels
-  are not blind the way `simpleaudit calibrate <judge> label` is
+- the result page shows the judge's verdict next to the form, so labels
+  given there are not blind the way `simpleaudit calibrate <judge> label` is
+- review mode (`/runs/<id>/review/`, `/runs/<id>/results/<rid>/review/`) is
+  a result page built for labelling: label buttons, then the conversation,
+  then the scenario. The judge's part of a transcript and other reviewers'
+  labels stay out until the reviewer has labelled it; the combined verdict
+  until every repetition has their label
+- `blind` is true for a label saved in review mode before the reveal.
+  Changing its verdict afterwards makes it false; a comment leaves it as it
+  is. Labels from the normal result page are false. It records what the page
+  showed, not what the reviewer may have seen elsewhere. The calibration
+  page says how many of the labels it compares were blind
 
 #### Judge calibration
 

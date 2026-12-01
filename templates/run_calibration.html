@@ -22,7 +22,7 @@
     {{ labelled }} labelled transcript{{ labelled|pluralize }} from {{ reviewers }} reviewer{{ reviewers|pluralize }}.
     {% if reviewers > 1 %}Where reviewers differ the reference is their median label ({{ split }} transcript{{ split|pluralize }}).{% endif %}
     {% if report.unreadable %}{{ report.unreadable }} label{{ report.unreadable|pluralize }} given on another scale cannot be read on this one and {{ report.unreadable|pluralize:"is,are" }} left out.{% endif %}
-    Ranges are 95% intervals. Labels are given on result pages, where the judge's verdict is in view.
+    Ranges are 95% intervals. {% if blind.n %}{{ blind.k }} of the {{ blind.n }} labels compared here were given blind, in review mode with the judge's verdict hidden; the rest were given with it in view.{% endif %}
   </p>
   <div class="overflow-x-auto">
     <table class="w-full text-sm" data-testid="calibration-table">
