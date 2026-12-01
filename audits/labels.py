@@ -319,6 +319,11 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
     for label in labels.order_by("created_at"):
         by_item.setdefault(f"{label.result.version_item_id}#{label.rep}", []).append(label)
     verdicts = _verdicts(run.id)
+    # When SimpleAudit cannot read this run's verdicts on the page's scale it
+    # refuses the judge (its agreement row has no ``coverage``); the table
+    # then counts none of them either.
+    current = next((row for row in (report or {}).get("rows", []) if row["run"].id == run.id), None)
+    judge_unreadable = current is not None and "coverage" not in current
     source_run_id = transcript_run_id(run.id)
     # The rows follow the labels, so a rejudge short of results (running, or
     # cancelled) still lists every labelled transcript; this run's result is
@@ -344,7 +349,7 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
                 "item": item, "result_id": result_id, "rep": rep, "version_item_id": item_id,
                 "source_run_id": source_run_id, "source_result_id": source_result_id,
                 "reviewers": reviewers, "judge": judge,
-                "compared": reviewers in levels and judge in levels,
+                "compared": not judge_unreadable and reviewers in levels and judge in levels,
                 "labels": by_item[item],
             })
 
@@ -371,6 +376,9 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
         # Listed but left out of the table: the judge gave no verdict the
         # page's scale has (error, ungraded, no result), or no label can be
         # read on that scale.
-        "no_verdict": sum(1 for row in rows if row["reviewers"] in levels and not row["compared"]),
+        "no_verdict": 0 if judge_unreadable else sum(
+            1 for row in rows if row["reviewers"] in levels and not row["compared"]
+        ),
+        "judge_unreadable": judge_unreadable,
         "other_scale": sum(1 for row in rows if row["reviewers"] is None),
     }

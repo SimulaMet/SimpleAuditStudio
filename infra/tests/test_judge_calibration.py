@@ -325,3 +325,16 @@ class LeftOutOfTheTableTests(CalibrationPageTests):
         html = self.client.get(self.url).content.decode()
         self.assertIn("1 transcript the judge gave no verdict", html)
         self.assertIn("1 transcript with labels on another scale only", html)
+
+
+class UnreadableJudgeTests(CalibrationTestCase):
+    def test_cross_table_counts_nothing_the_agreement_cannot_read(self):
+        run, regraded = self._verdict_rejudge(("pass", "fail", "pass"))
+        ScenarioResult.objects.filter(pk=regraded[0].pk).update(
+            list_summary={"severity": "pass", "verdict": "pass", "verdict_scale": "Pass_Fail", "has_reps": False})
+        for result, verdict in zip(regraded, ("pass", "fail", "pass"), strict=True):
+            self._label(result, verdict)
+        report = calibration(run)
+        current = next(row for row in report["rows"] if row["run"].id == run.id)
+        self.assertNotIn("coverage", current)
+        self.assertEqual(label_overview(run, report)["table"]["compared"], 0)
