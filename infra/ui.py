@@ -6018,7 +6018,12 @@ class RunResultReviewView(ProjectMixin, RunResultView):
         return super().dispatch(request, *args, **kwargs)
 
     def get_context_data(self, **kw):
-        from audits.labels import UNSURE, has_judged_answer, judge_levels
+        from audits.labels import (
+            UNSURE,
+            combined_verdict,
+            has_judged_answer,
+            judge_levels,
+        )
 
         ctx = super().get_context_data(**kw)
         reps = ctx["reps"]
@@ -6035,6 +6040,9 @@ class RunResultReviewView(ProjectMixin, RunResultView):
                 mine.verdict == UNSURE or mine.verdict != levels.get(rep["index"]) or bool(mine.comment)
             )
         ctx.update(
+            # The header shows the judge's verdict on the run's scale: on a
+            # pass/fail run the verdict, not the severity derived from it.
+            header_verdict=combined_verdict(ctx["sr"], ctx["severity"], ctx["label_scale"]["name"]),
             all_revealed=bool(reps) and all(rep["revealed"] for rep in reps),
             # Open on the first transcript still to label, not on a dissenting one.
             initial_rep=next((rep["index"] for rep in reps if not rep["revealed"]), 1),

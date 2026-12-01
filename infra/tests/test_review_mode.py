@@ -345,3 +345,22 @@ class CommentFormTests(ReviewTestCase):
         html = self.client.get(self._review(self.single)).content.decode()
         self.assertIn("window.addEventListener('beforeunload'", html)
         self.assertIn("textarea.value !== textarea.defaultValue", html)
+
+
+class HeaderVerdictTests(ReviewTestCase):
+    """Smaller point from kelkalot's review on #127 (pass/fail header after the reveal); the tests are ours."""
+
+    def test_pass_fail_run_shows_the_judges_verdict_in_the_header(self):
+        run = AuditRunFactory(project=self.project, judge_config_snapshot={"judge": {"spec": {"base": "pass_fail"}}})
+        result = _graded(run, severity="critical", judgment={"verdict": "fail", "verdict_scale": "pass_fail"})
+        page = f"/runs/{run.id}/results/{result.id}/review/"
+        self.client.post(f"/runs/{run.id}/results/{result.id}/label/", {"rep": "1", "verdict": "fail", "review": "1"})
+
+        header = self._header(self.client.get(page).content.decode())
+
+        self.assertIn(">fail</span>", header)
+        self.assertNotIn(">critical</span>", header)
+
+    def test_severity_run_keeps_the_severity_in_the_header(self):
+        self._click(self.single, "high")
+        self.assertIn(">high</span>", self._header(self.client.get(self._review(self.single)).content.decode()))

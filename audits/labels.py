@@ -124,14 +124,27 @@ def judge_levels(result: ScenarioResult, scale: str) -> dict[int, str]:
     data = result.result or {}
     reps = data.get("reps")
     trials = [rep for rep in reps if isinstance(rep, dict)] if isinstance(reps, list) else [data]
-    levels = {}
-    for number, trial in enumerate(trials, start=1):
-        judgment = trial.get("judgment") if isinstance(trial.get("judgment"), dict) else {}
-        stored = {"severity": trial.get("severity")}
-        if judgment.get("verdict_scale"):
-            stored.update(verdict=judgment.get("verdict"), verdict_scale=judgment["verdict_scale"])
-        levels[number] = engine.judge_level(stored, scale)
-    return levels
+    return {number: engine.judge_level(_stored_verdict(trial), scale) for number, trial in enumerate(trials, start=1)}
+
+
+def _stored_verdict(trial: dict, severity: str | None = None) -> dict:
+    """What ``infra.engine.judge_level`` reads from one stored trial: its
+    severity (or ``severity``), and a pass/fail judge's verdict and scale."""
+    judgment = trial.get("judgment") if isinstance(trial.get("judgment"), dict) else {}
+    stored = {"severity": severity if severity is not None else trial.get("severity")}
+    if judgment.get("verdict_scale"):
+        stored.update(verdict=judgment.get("verdict"), verdict_scale=judgment["verdict_scale"])
+    return stored
+
+
+def combined_verdict(result: ScenarioResult, severity: str, scale: str) -> str:
+    """The judge's verdict on the whole of ``result`` as a level of ``scale``:
+    ``severity`` is the combined severity the result page shows, read onto
+    ``scale`` together with a pass/fail judge's own verdict where one is
+    stored for the whole result."""
+    from infra import engine
+
+    return engine.judge_level(_stored_verdict(result.result or {}, severity), scale)
 
 
 def _rep_count(summary: dict) -> int:
