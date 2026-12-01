@@ -222,6 +222,13 @@ class ScenarioResultPagingTests(_ResultPagesBase):
         # An open lightbox swallows the keys.
         self.assertIn("lightbox && !lightbox.classList.contains('hidden')", script)
 
+    def test_held_arrow_key_does_not_page_past_several_results(self):
+        html = self.client.get(self._url(self.middle)).content.decode()
+        script = html[html.index("// Arrow keys:"):]
+        script = script[:script.index("</script>")]
+        # A held key repeats its keydown on every page it lands on; only the first press pages.
+        self.assertIn("e.defaultPrevented || e.isComposing || e.repeat", script)
+
     def test_run_with_one_result_shows_no_paging(self):
         run = AuditRunFactory(project=self.project)
         only = ScenarioResultFactory(run_id=run.id)
