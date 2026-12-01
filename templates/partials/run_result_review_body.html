@@ -20,7 +20,7 @@ label on every repetition. The normal result page is run_result_body.html.
     <h1 class="text-lg font-semibold text-gray-100 break-words">{{ scenario_name }}</h1>
     <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-accent/15 text-accent">Review</span>
     {% if all_revealed %}
-    {% include "partials/severity_badge.html" with sev=severity %}
+    {% include "partials/severity_badge.html" with sev=header_verdict %}
     {% if is_repeated %}<span class="text-xs text-gray-500">{{ n_reps }}× · {{ agreement_rate|floatformat:0 }}% agree</span>{% endif %}
     {% endif %}
   </div>
@@ -86,3 +86,19 @@ label on every repetition. The normal result page is run_result_body.html.
 
 {% include "partials/result_lightbox.html" %}
 {% include "partials/result_paging_keys.html" %}
+<script>
+// A comment typed but not saved: ask before the page is left, whether by a
+// link, Previous / Next or the arrow keys. Saving the form is not leaving.
+(function() {
+  let saving = false;
+  document.querySelectorAll('[data-review-form]').forEach(form => form.addEventListener('submit', () => { saving = true; }));
+  window.addEventListener('beforeunload', e => {
+    if (saving) return;
+    const unsaved = [...document.querySelectorAll('[data-review-form] textarea')]
+      .some(textarea => textarea.value !== textarea.defaultValue);
+    if (!unsaved) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+})();
+</script>
