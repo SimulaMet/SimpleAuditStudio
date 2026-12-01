@@ -257,3 +257,18 @@ class NormalPageTests(ReviewTestCase):
         self.assertIn('<option value="high">High</option>', html)
         self.assertNotIn('data-testid="review-label"', html)
         self.assertNotIn('name="review"', html)
+
+
+# Tests from kelkalot's review on #127, kept as he wrote them.
+class FailedResultTests(ReviewTestCase):
+    def test_review_does_not_stop_on_a_result_without_a_transcript(self):
+        empty = ScenarioResultFactory(run_id=self.run.id, status="failed", result={})
+        set_label(result=self.single, rep=1, user=self.reviewer, verdict="high")
+        for rep in (1, 2, 3):
+            set_label(result=self.repeated, rep=rep, user=self.reviewer, verdict="pass")
+        response = self.client.get(f"/runs/{self.run.id}/review/")
+        self.assertNotEqual(response["Location"], f"{self._review(empty)}#rep-1")
+
+    def test_failed_scenario_is_not_offered_for_labelling(self):
+        failed = ScenarioResultFactory(run_id=self.run.id, status="failed", result={"error": "Target timed out"})
+        self.assertNotContains(self.client.get(self._review(failed)), 'name="verdict" value="pass"')

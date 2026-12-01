@@ -6010,12 +6010,15 @@ class RunResultReviewView(ProjectMixin, RunResultView):
         return super().dispatch(request, *args, **kwargs)
 
     def get_context_data(self, **kw):
-        from audits.labels import UNSURE, judge_levels
+        from audits.labels import UNSURE, has_judged_answer, judge_levels
 
         ctx = super().get_context_data(**kw)
         reps = ctx["reps"]
         levels = judge_levels(ctx["sr"], ctx["label_scale"]["name"])
         for rep in reps:
+            # A scenario that failed, or a repetition the judge did not grade,
+            # has no answer to label: no buttons.
+            rep["labellable"] = ctx["sr"].status == "completed" and has_judged_answer(rep["severity"])
             mine = rep.get("my_label")
             rep["revealed"] = mine is not None
             # The comment box: after a label the judge's verdict does not

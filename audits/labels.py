@@ -127,18 +127,38 @@ def _rep_count(summary: dict) -> int:
     return len(reps) if reps else 1
 
 
+def has_judged_answer(severity) -> bool:
+    """Whether a transcript the judge stored ``severity`` for can be labelled:
+    it ran and was graded (no missing or ``ERROR`` severity)."""
+    return bool(severity) and str(severity).strip().upper() != "ERROR"
+
+
+def labellable_reps(status: str, summary: dict) -> list[int]:
+    """The repetition numbers of a result a reviewer can label: none for a
+    result that did not complete, else those with a judged answer
+    (``has_judged_answer``), read from its ``list_summary``."""
+    if status != "completed":
+        return []
+    trials = summary.get("reps") if summary.get("has_reps") else [summary]
+    return [number for number, trial in enumerate(trials or [], start=1) if has_judged_answer((trial or {}).get("severity"))]
+
+
 def first_unlabelled(run: AuditRun, user) -> tuple[int, int] | None:
     """``(result id, repetition)`` of the first transcript of ``run``, in the
     order the run page lists its results, that ``user`` has not labelled on
-    the run's scale; ``None`` when every one has their label."""
+    the run's scale; ``None`` when every one has their label. Only
+    transcripts that can be labelled count (``labellable_reps``)."""
     source_run_id = transcript_run_id(run.id)
     done = set(
         HumanLabel.objects.filter(result__run_id=source_run_id, created_by=user, scale=_scale_name(run))
         .values_list("result__version_item_id", "rep")
     )
-    rows = ScenarioResult.objects.filter(run_id=run.id).order_by("id").values_list("id", "version_item_id", "list_summary")
-    for result_id, item_id, summary in rows:
-        for rep in range(1, _rep_count(summary or {}) + 1):
+    rows = (
+        ScenarioResult.objects.filter(run_id=run.id).order_by("id")
+        .values_list("id", "version_item_id", "status", "list_summary")
+    )
+    for result_id, item_id, status, summary in rows:
+        for rep in labellable_reps(status, summary or {}):
             if (item_id, rep) not in done:
                 return result_id, rep
     return None
