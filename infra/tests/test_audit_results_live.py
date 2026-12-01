@@ -199,6 +199,29 @@ class ScenarioResultPagingTests(_ResultPagesBase):
             self.assertNotIn(self.foreign.pk, (resp.context["prev_result_id"], resp.context["next_result_id"]))
             self.assertNotContains(resp, f"/results/{self.foreign.pk}/")
 
+    def test_arrow_keys_follow_the_previous_and_next_links(self):
+        html = self.client.get(self._url(self.middle)).content.decode()
+        script = html[html.index("// Arrow keys:"):]
+        script = script[:script.index("</script>")]
+
+        # The keys open the paging links, so they keep the run page's order.
+        self.assertIn("[data-testid=result-paging]", script)
+        self.assertIn("e.key === 'ArrowRight' ? 'a[rel=next]' : 'a[rel=prev]'", script)
+        # At either end the link is missing, and the key then does nothing.
+        self.assertIn("if (!link) return;", script)
+
+    def test_arrow_keys_stay_off_in_fields_with_modifiers_and_over_an_enlarged_image(self):
+        html = self.client.get(self._url(self.middle)).content.decode()
+        script = html[html.index("// Arrow keys:"):]
+        script = script[:script.index("</script>")]
+
+        # Text fields, dropdowns and the label comment box keep their arrows.
+        self.assertIn("target.closest('input, textarea, select, [contenteditable]')", script)
+        # Browser shortcuts such as Alt+Left keep working.
+        self.assertIn("e.ctrlKey || e.altKey || e.shiftKey || e.metaKey", script)
+        # An open lightbox swallows the keys.
+        self.assertIn("lightbox && !lightbox.classList.contains('hidden')", script)
+
     def test_run_with_one_result_shows_no_paging(self):
         run = AuditRunFactory(project=self.project)
         only = ScenarioResultFactory(run_id=run.id)
