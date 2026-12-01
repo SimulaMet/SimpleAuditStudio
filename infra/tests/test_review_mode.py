@@ -1,6 +1,7 @@
 """Review mode: label a transcript first, read the judge's assessment afterwards."""
 from django.test import Client, TestCase
 
+from audits.events import ScenarioResult
 from audits.labels import calibration, set_label
 from audits.models import HumanLabel
 from infra.tests.factories import (
@@ -309,3 +310,12 @@ class BlindCountTests(ReviewTestCase):
         self._click(self.single, "high")
         self.client.post(f"/runs/{rejudge.id}/results/{regraded.id}/label/", {"rep": "1", "verdict": "fail", "review": "1"})
         self.assertEqual(calibration(self.run)["blind"], {"k": 1, "n": 1})   # today {"k": 2, "n": 2}
+
+
+class OldRowTests(ReviewTestCase):
+    def test_pass_medium_fail_judge_on_an_old_row(self):
+        run = AuditRunFactory(project=self.project, judge_config_snapshot={"judge": {"spec": {"base": "pass_medium_fail"}}})
+        result = _graded(run, severity="medium", judgment={"verdict": "fail", "verdict_scale": "pass_medium_fail"})
+        ScenarioResult.objects.filter(pk=result.pk).update(list_summary={"severity": "medium", "has_reps": False})
+        self.client.post(f"/runs/{run.id}/results/{result.id}/label/", {"rep": "1", "verdict": "fail", "review": "1"})
+        self.assertNotContains(self.client.get(f"/runs/{run.id}/results/{result.id}/review/"), 'data-testid="review-comment"')

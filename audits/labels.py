@@ -113,13 +113,25 @@ def set_label(
 
 def judge_levels(result: ScenarioResult, scale: str) -> dict[int, str]:
     """The judge's verdict on each repetition of ``result``, as a level of
-    ``scale`` (``infra.engine.judge_level``), read from ``list_summary`` so no
-    transcript is loaded."""
+    ``scale`` (``infra.engine.judge_level``), read from the stored result.
+
+    ``list_summary`` is not used: rows saved before it carried a pass/fail
+    judge's verdict have only the severity there, which for a capped verdict
+    is not the verdict.
+    """
     from infra import engine
 
-    summary = result.list_summary or {}
-    trials = summary.get("reps") if summary.get("has_reps") else [summary]
-    return {number: engine.judge_level(trial, scale) for number, trial in enumerate(trials or [], start=1)}
+    data = result.result or {}
+    reps = data.get("reps")
+    trials = [rep for rep in reps if isinstance(rep, dict)] if isinstance(reps, list) else [data]
+    levels = {}
+    for number, trial in enumerate(trials, start=1):
+        judgment = trial.get("judgment") if isinstance(trial.get("judgment"), dict) else {}
+        stored = {"severity": trial.get("severity")}
+        if judgment.get("verdict_scale"):
+            stored.update(verdict=judgment.get("verdict"), verdict_scale=judgment["verdict_scale"])
+        levels[number] = engine.judge_level(stored, scale)
+    return levels
 
 
 def _rep_count(summary: dict) -> int:
