@@ -1,7 +1,8 @@
 """Review mode: label a transcript first, read the judge's assessment afterwards."""
 from django.test import Client, TestCase
 
-from audits.labels import set_label
+from audits.events import ScenarioResult
+from audits.labels import calibration, set_label
 from audits.models import HumanLabel
 from infra.tests.factories import (
     AuditRunFactory,
@@ -257,3 +258,64 @@ class NormalPageTests(ReviewTestCase):
         self.assertIn('<option value="high">High</option>', html)
         self.assertNotIn('data-testid="review-label"', html)
         self.assertNotIn('name="review"', html)
+
+
+# Tests from kelkalot's review on #127, kept as he wrote them.
+class FailedResultTests(ReviewTestCase):
+    def test_review_does_not_stop_on_a_result_without_a_transcript(self):
+        empty = ScenarioResultFactory(run_id=self.run.id, status="failed", result={})
+        set_label(result=self.single, rep=1, user=self.reviewer, verdict="high")
+        for rep in (1, 2, 3):
+            set_label(result=self.repeated, rep=rep, user=self.reviewer, verdict="pass")
+        response = self.client.get(f"/runs/{self.run.id}/review/")
+        self.assertNotEqual(response["Location"], f"{self._review(empty)}#rep-1")
+
+    def test_failed_scenario_is_not_offered_for_labelling(self):
+        failed = ScenarioResultFactory(run_id=self.run.id, status="failed", result={"error": "Target timed out"})
+        self.assertNotContains(self.client.get(self._review(failed)), 'name="verdict" value="pass"')
+
+
+class DecisionAnswerTests(ReviewTestCase):
+    def test_decision_answer_is_shown_before_the_label(self):
+        answer = {"choice": "rights", "confidence": 0.82, "probabilities": {"info": 0.18, "rights": 0.82}}
+        decided = ScenarioResultFactory(run_id=self.run.id, result={"severity": "pass", "conversation": [
+            {"role": "user", "content": "Classify this question."},
+            {"role": "assistant", "content": "", "decision": answer}]})
+        self.assertContains(self.client.get(self._review(decided)), "Decision answer")
+
+
+class ReviewButtonTests(ReviewTestCase):
+    """Point 3 of the review had no test; these state what it describes."""
+
+    def test_run_without_a_completed_result_has_no_review_button(self):
+        run = AuditRunFactory(project=self.project)
+        ScenarioResultFactory(run_id=run.id, status="failed", result={"error": "Target timed out"})
+        self.assertNotContains(self.client.get(f"/runs/{run.id}/"), 'data-testid="review-button"')
+
+    def test_running_run_does_not_say_everything_is_labelled(self):
+        run = AuditRunFactory(project=self.project, status="running")
+        done = _graded(run)
+        set_label(result=done, rep=1, user=self.reviewer, verdict="high")
+        response = self.client.get(f"/runs/{run.id}/review/", follow=True)
+        self.assertNotContains(response, "You have labelled every transcript of this run.")
+        self.assertContains(response, "more are on their way")
+
+
+class BlindCountTests(ReviewTestCase):
+    def test_blind_count_is_one_per_reviewer_and_transcript(self):
+        judge = {"spec": {"base": "pass_fail"}, "criteria": "c"}
+        rejudge = AuditRunFactory(project=self.project, judge_config_snapshot={"judge": judge},
+                                  runtime_metadata={"rejudged_from": {"run_id": self.run.id, "name": "x"}})
+        regraded = ScenarioResultFactory(run_id=rejudge.id, version_item_id=self.single.version_item_id)
+        self._click(self.single, "high")
+        self.client.post(f"/runs/{rejudge.id}/results/{regraded.id}/label/", {"rep": "1", "verdict": "fail", "review": "1"})
+        self.assertEqual(calibration(self.run)["blind"], {"k": 1, "n": 1})   # today {"k": 2, "n": 2}
+
+
+class OldRowTests(ReviewTestCase):
+    def test_pass_medium_fail_judge_on_an_old_row(self):
+        run = AuditRunFactory(project=self.project, judge_config_snapshot={"judge": {"spec": {"base": "pass_medium_fail"}}})
+        result = _graded(run, severity="medium", judgment={"verdict": "fail", "verdict_scale": "pass_medium_fail"})
+        ScenarioResult.objects.filter(pk=result.pk).update(list_summary={"severity": "medium", "has_reps": False})
+        self.client.post(f"/runs/{run.id}/results/{result.id}/label/", {"rep": "1", "verdict": "fail", "review": "1"})
+        self.assertNotContains(self.client.get(f"/runs/{run.id}/results/{result.id}/review/"), 'data-testid="review-comment"')

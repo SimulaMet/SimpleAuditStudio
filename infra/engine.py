@@ -1782,6 +1782,17 @@ def label_scale(name: str, criteria: str = "") -> dict[str, Any]:
         "levels": list(scale.levels),
         "rubric": scale.rubric(criteria or None) if scale.definitions else None,
     }
+def scale_reads(label_scale: str, scale: str) -> bool:
+    """Whether a label given on ``label_scale`` can be read as a level of
+    ``scale`` (``simpleaudit.calibration`` ``Scale.read``): the same scale, or
+    one it lists in its ``reads``."""
+    _ensure_engine_available()
+    from simpleaudit.calibration import get_scale
+
+    on = get_scale(scale)
+    return label_scale == on.name or label_scale in on.reads
+
+
 def judge_level(trial: dict[str, Any], scale: str) -> str:
     """What a judge stored for one transcript, as a level of ``scale``.
 
