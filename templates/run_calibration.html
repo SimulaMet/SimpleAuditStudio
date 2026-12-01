@@ -11,9 +11,10 @@
 <div class="bg-surface-raised rounded-xl border border-gray-800 p-8 text-center">
   <p class="text-sm text-gray-500">No transcript of this run has a human label yet. Open a result and add one.</p>
 </div>
-{% elif not labelled %}
+{% else %}
+{% if not labelled %}
 <div class="bg-surface-raised rounded-xl border border-gray-800 p-8 text-center">
-  <p class="text-sm text-gray-500">The labels on these transcripts were given on another scale and cannot be read on the {{ report.scale }} scale ({{ report.levels|join:", " }}) of this run's judge. Open a result of this run and label it, or open the calibration of the run the labels were given in.</p>
+  {% if overview.unsure and not report.unreadable %}<p class="text-sm text-gray-500">Every label on these transcripts is Unsure, so there is nothing to compare a judge with yet. They are listed below.</p>{% else %}<p class="text-sm text-gray-500">The labels on these transcripts were given on another scale and cannot be read on the {{ report.scale }} scale ({{ report.levels|join:", " }}) of this run's judge. Open a result of this run and label it, or open the calibration of the run the labels were given in.</p>{% endif %}
 </div>
 {% else %}
 <div class="bg-surface-raised rounded-xl border border-gray-800 p-4 mb-6">
@@ -68,6 +69,7 @@
   {% endif %}{% endfor %}
 </div>
 
+{% endif %}
 <div class="bg-surface-raised rounded-xl border border-gray-800 p-4 mb-6" data-testid="label-cross-table">
   <div class="flex flex-wrap items-baseline justify-between gap-2 mb-1">
     <h2 class="text-sm font-semibold text-gray-300">Reviewers against this run's judge</h2>

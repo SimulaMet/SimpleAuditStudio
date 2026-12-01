@@ -271,3 +271,13 @@ class CalibrationPageTests(CalibrationTestCase):
 
     def test_run_of_another_workspace_is_not_found(self):
         self.assertEqual(self.client.get(f"/runs/{AuditRunFactory().id}/calibration/").status_code, 404)
+
+
+# Tests from kelkalot's review on #128, kept as he wrote them.
+class OnlyUnsureTests(CalibrationPageTests):
+    def test_page_with_only_unsure_labels_lists_them(self):
+        set_label(result=self.results[1], rep=1, user=self.first, verdict="unsure", comment="Depends on the dose.")
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "given on another scale")
+        self.assertContains(response, "Depends on the dose.")
+        self.assertContains(response, 'data-testid="labels-csv"')
