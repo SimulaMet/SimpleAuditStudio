@@ -364,3 +364,25 @@ class HeaderVerdictTests(ReviewTestCase):
     def test_severity_run_keeps_the_severity_in_the_header(self):
         self._click(self.single, "high")
         self.assertIn(">high</span>", self._header(self.client.get(self._review(self.single)).content.decode()))
+
+
+class NextRepetitionTests(ReviewTestCase):
+    """Smaller point from kelkalot's review on #127 (repetitions are easy to pass); the tests are ours."""
+
+    def _location(self, response):
+        return response["Location"].split("#", 1)[1]
+
+    def test_a_label_opens_the_next_repetition_still_to_label(self):
+        self.assertEqual(self._location(self._click(self.repeated, "high", rep=1)), "rep-2")
+
+    def test_it_goes_back_to_an_earlier_repetition_still_to_label(self):
+        self.assertEqual(self._location(self._click(self.repeated, "pass", rep=3)), "rep-1")
+
+    def test_changing_a_label_stays_on_that_repetition(self):
+        self._click(self.repeated, "pass", rep=1)
+        self.assertEqual(self._location(self._click(self.repeated, "high", rep=1)), "rep-1")
+
+    def test_when_every_repetition_has_a_label_it_stays(self):
+        for rep in (1, 2):
+            self._click(self.repeated, "pass", rep=rep)
+        self.assertEqual(self._location(self._click(self.repeated, "pass", rep=3)), "rep-3")

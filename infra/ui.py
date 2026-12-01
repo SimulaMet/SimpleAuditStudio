@@ -5949,7 +5949,7 @@ class RunResultLabelView(ProjectMixin, View):
     transcript. A blank verdict removes it. Rules in audits.labels.set_label."""
 
     def post(self, request, run_id, result_id):
-        from audits.labels import set_label
+        from audits.labels import has_label, next_rep_to_label, set_label
 
         blocked = _require_write_access(request)
         if blocked:
@@ -5961,15 +5961,21 @@ class RunResultLabelView(ProjectMixin, View):
         # label, so a label it saves is blind (set_label keeps that for a new
         # label only). Its label buttons send no comment: the comment stays.
         review = request.POST.get("review") == "1"
+        # In review mode a new label moves on to the next repetition of this
+        # result that still needs the reviewer's label.
+        new_label = review and not has_label(result, rep, request.user)
         try:
-            set_label(
+            saved = set_label(
                 result=result, rep=rep, user=request.user,
                 verdict=request.POST.get("verdict", "").strip(),
                 comment=request.POST.get("comment", None if review else ""), blind=review,
             )
         except StableAPIError as exc:
             messages.error(request, str(exc.detail))
+            saved = None
         page = "run_result_review" if review else "run_result"
+        if new_label and saved is not None:
+            rep = next_rep_to_label(result, request.user, rep) or rep
         return redirect(f"{reverse(page, args=[run_id, result_id])}#rep-{rep}")
 
 

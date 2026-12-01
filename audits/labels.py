@@ -168,6 +168,29 @@ def labellable_reps(status: str, summary: dict) -> list[int]:
     return [number for number, trial in enumerate(trials or [], start=1) if has_judged_answer((trial or {}).get("severity"))]
 
 
+def _labelled_reps(result: ScenarioResult, user) -> set[int]:
+    """The repetitions of ``result`` that ``user`` has labelled on the scale of its run."""
+    run = AuditRun.objects.get(pk=result.run_id)
+    return set(
+        HumanLabel.objects.filter(result=origin_result(result), created_by=user, scale=_scale_name(run))
+        .values_list("rep", flat=True)
+    )
+
+
+def has_label(result: ScenarioResult, rep: int, user) -> bool:
+    """Whether ``user`` has labelled repetition ``rep`` of ``result`` on the scale of its run."""
+    return rep in _labelled_reps(result, user)
+
+
+def next_rep_to_label(result: ScenarioResult, user, after: int) -> int | None:
+    """The repetition of ``result`` that ``user`` should label next: the first
+    one after ``after`` still without their label, else the first one before
+    it; ``None`` when each one that can be labelled has their label."""
+    done = _labelled_reps(result, user)
+    todo = [rep for rep in labellable_reps(result.status, result.list_summary or {}) if rep not in done]
+    return next((rep for rep in todo if rep > after), todo[0] if todo else None)
+
+
 def first_unlabelled(run: AuditRun, user) -> tuple[int, int] | None:
     """``(result id, repetition)`` of the first transcript of ``run``, in the
     order the run page lists its results, that ``user`` has not labelled on
