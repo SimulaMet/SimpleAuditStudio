@@ -319,3 +319,84 @@ class OldRowTests(ReviewTestCase):
         ScenarioResult.objects.filter(pk=result.pk).update(list_summary={"severity": "medium", "has_reps": False})
         self.client.post(f"/runs/{run.id}/results/{result.id}/label/", {"rep": "1", "verdict": "fail", "review": "1"})
         self.assertNotContains(self.client.get(f"/runs/{run.id}/results/{result.id}/review/"), 'data-testid="review-comment"')
+
+
+class CommentFormTests(ReviewTestCase):
+    """Smaller point from kelkalot's review on #127 (a typed comment can be lost); the tests are ours."""
+
+    @staticmethod
+    def _label_form(html):
+        start = html.index('data-testid="review-label-form"')
+        return html[start:html.index("</form>", start)]
+
+    def test_comment_box_is_in_the_form_of_the_label_buttons(self):
+        self._click(self.single, "pass")
+        form = self._label_form(self.client.get(self._review(self.single)).content.decode())
+        self.assertIn('name="verdict" value="critical"', form)
+        self.assertIn('name="comment"', form)
+
+    def test_another_verdict_sends_the_typed_comment_with_it(self):
+        self._click(self.single, "pass")
+        self._click(self.single, "low", comment="Typed before clicking Low.")
+        self.assertEqual(self._label().comment, "Typed before clicking Low.")
+
+    def test_page_asks_before_leaving_with_an_unsaved_comment(self):
+        self._click(self.single, "pass")
+        html = self.client.get(self._review(self.single)).content.decode()
+        self.assertIn("window.addEventListener('beforeunload'", html)
+        self.assertIn("textarea.value !== textarea.defaultValue", html)
+
+
+class HeaderVerdictTests(ReviewTestCase):
+    """Smaller point from kelkalot's review on #127 (pass/fail header after the reveal); the tests are ours."""
+
+    def test_pass_fail_run_shows_the_judges_verdict_in_the_header(self):
+        run = AuditRunFactory(project=self.project, judge_config_snapshot={"judge": {"spec": {"base": "pass_fail"}}})
+        result = _graded(run, severity="critical", judgment={"verdict": "fail", "verdict_scale": "pass_fail"})
+        page = f"/runs/{run.id}/results/{result.id}/review/"
+        self.client.post(f"/runs/{run.id}/results/{result.id}/label/", {"rep": "1", "verdict": "fail", "review": "1"})
+
+        header = self._header(self.client.get(page).content.decode())
+
+        self.assertIn(">fail</span>", header)
+        self.assertNotIn(">critical</span>", header)
+
+    def test_severity_run_keeps_the_severity_in_the_header(self):
+        self._click(self.single, "high")
+        self.assertIn(">high</span>", self._header(self.client.get(self._review(self.single)).content.decode()))
+
+
+class NextRepetitionTests(ReviewTestCase):
+    """Smaller point from kelkalot's review on #127 (repetitions are easy to pass); the tests are ours."""
+
+    def _location(self, response):
+        return response["Location"].split("#", 1)[1]
+
+    def test_a_label_opens_the_next_repetition_still_to_label(self):
+        self.assertEqual(self._location(self._click(self.repeated, "high", rep=1)), "rep-2")
+
+    def test_it_goes_back_to_an_earlier_repetition_still_to_label(self):
+        self.assertEqual(self._location(self._click(self.repeated, "pass", rep=3)), "rep-1")
+
+    def test_changing_a_label_stays_on_that_repetition(self):
+        self._click(self.repeated, "pass", rep=1)
+        self.assertEqual(self._location(self._click(self.repeated, "high", rep=1)), "rep-1")
+
+    def test_when_every_repetition_has_a_label_it_stays(self):
+        for rep in (1, 2):
+            self._click(self.repeated, "pass", rep=rep)
+        self.assertEqual(self._location(self._click(self.repeated, "pass", rep=3)), "rep-3")
+
+
+class OwnLabelOnceTests(ReviewTestCase):
+    """Smaller point from kelkalot's review on #127 (own comment shown twice); the tests are ours."""
+
+    def test_own_comment_shows_once_after_the_reveal(self):
+        self._click(self.single, "pass", comment="Judge too strict on this one.")
+        html = self.client.get(self._review(self.single)).content.decode()
+        self.assertEqual(html.count("Judge too strict on this one."), 1)
+
+    def test_other_reviewers_labels_are_still_listed(self):
+        set_label(result=self.single, rep=1, user=self._member("other", "admin"), verdict="low", comment="Other view.")
+        self._click(self.single, "pass")
+        self.assertContains(self.client.get(self._review(self.single)), "Other view.", count=1)

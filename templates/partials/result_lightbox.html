@@ -1,4 +1,11 @@
-{% comment %}Enlarge an attached image on click. Used by the result page and its review mode.{% endcomment %}
+{% comment %}Enlarge an attached image on click. Used by the result page and its review mode.
+The markup comes first: the script looks the overlay up when it runs.{% endcomment %}
+<!-- Image lightbox (click a thumbnail to enlarge) -->
+<div id="image-lightbox" class="hidden fixed inset-0 z-50 bg-black/80 items-center justify-center p-4 cursor-zoom-out no-print">
+  <img src="" alt="attached image" class="max-w-full max-h-full rounded shadow-2xl" onclick="event.stopPropagation()" />
+  <button type="button" onclick="this.closest('#image-lightbox').classList.add('hidden');this.closest('#image-lightbox').classList.remove('flex')" class="absolute top-4 right-4 text-white/90 hover:text-white text-3xl leading-none" aria-label="Close">&times;</button>
+</div>
+
 <script>
 // Image lightbox: load thumbnails (remote directly, local via the backend)
 // and enlarge on click. Mirrors the SimpleAudit visualizer's lightbox.
@@ -35,9 +42,3 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
 })();
 </script>
-
-<!-- Image lightbox (click a thumbnail to enlarge) -->
-<div id="image-lightbox" class="hidden fixed inset-0 z-50 bg-black/80 items-center justify-center p-4 cursor-zoom-out no-print">
-  <img src="" alt="attached image" class="max-w-full max-h-full rounded shadow-2xl" onclick="event.stopPropagation()" />
-  <button type="button" onclick="this.closest('#image-lightbox').classList.add('hidden');this.closest('#image-lightbox').classList.remove('flex')" class="absolute top-4 right-4 text-white/90 hover:text-white text-3xl leading-none" aria-label="Close">&times;</button>
-</div>

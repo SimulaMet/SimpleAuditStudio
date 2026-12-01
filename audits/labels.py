@@ -124,14 +124,27 @@ def judge_levels(result: ScenarioResult, scale: str) -> dict[int, str]:
     data = result.result or {}
     reps = data.get("reps")
     trials = [rep for rep in reps if isinstance(rep, dict)] if isinstance(reps, list) else [data]
-    levels = {}
-    for number, trial in enumerate(trials, start=1):
-        judgment = trial.get("judgment") if isinstance(trial.get("judgment"), dict) else {}
-        stored = {"severity": trial.get("severity")}
-        if judgment.get("verdict_scale"):
-            stored.update(verdict=judgment.get("verdict"), verdict_scale=judgment["verdict_scale"])
-        levels[number] = engine.judge_level(stored, scale)
-    return levels
+    return {number: engine.judge_level(_stored_verdict(trial), scale) for number, trial in enumerate(trials, start=1)}
+
+
+def _stored_verdict(trial: dict, severity: str | None = None) -> dict:
+    """What ``infra.engine.judge_level`` reads from one stored trial: its
+    severity (or ``severity``), and a pass/fail judge's verdict and scale."""
+    judgment = trial.get("judgment") if isinstance(trial.get("judgment"), dict) else {}
+    stored = {"severity": severity if severity is not None else trial.get("severity")}
+    if judgment.get("verdict_scale"):
+        stored.update(verdict=judgment.get("verdict"), verdict_scale=judgment["verdict_scale"])
+    return stored
+
+
+def combined_verdict(result: ScenarioResult, severity: str, scale: str) -> str:
+    """The judge's verdict on the whole of ``result`` as a level of ``scale``:
+    ``severity`` is the combined severity the result page shows, read onto
+    ``scale`` together with a pass/fail judge's own verdict where one is
+    stored for the whole result."""
+    from infra import engine
+
+    return engine.judge_level(_stored_verdict(result.result or {}, severity), scale)
 
 
 def _rep_count(summary: dict) -> int:
@@ -153,6 +166,29 @@ def labellable_reps(status: str, summary: dict) -> list[int]:
         return []
     trials = summary.get("reps") if summary.get("has_reps") else [summary]
     return [number for number, trial in enumerate(trials or [], start=1) if has_judged_answer((trial or {}).get("severity"))]
+
+
+def _labelled_reps(result: ScenarioResult, user) -> set[int]:
+    """The repetitions of ``result`` that ``user`` has labelled on the scale of its run."""
+    run = AuditRun.objects.get(pk=result.run_id)
+    return set(
+        HumanLabel.objects.filter(result=origin_result(result), created_by=user, scale=_scale_name(run))
+        .values_list("rep", flat=True)
+    )
+
+
+def has_label(result: ScenarioResult, rep: int, user) -> bool:
+    """Whether ``user`` has labelled repetition ``rep`` of ``result`` on the scale of its run."""
+    return rep in _labelled_reps(result, user)
+
+
+def next_rep_to_label(result: ScenarioResult, user, after: int) -> int | None:
+    """The repetition of ``result`` that ``user`` should label next: the first
+    one after ``after`` still without their label, else the first one before
+    it; ``None`` when each one that can be labelled has their label."""
+    done = _labelled_reps(result, user)
+    todo = [rep for rep in labellable_reps(result.status, result.list_summary or {}) if rep not in done]
+    return next((rep for rep in todo if rep > after), todo[0] if todo else None)
 
 
 def first_unlabelled(run: AuditRun, user) -> tuple[int, int] | None:
