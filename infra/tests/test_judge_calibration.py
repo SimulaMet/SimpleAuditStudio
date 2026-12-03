@@ -220,7 +220,7 @@ class CalibrationPageTests(CalibrationTestCase):
 
         self.assertIn(f'href="/runs/{self.run.id}/"', html)
         self.assertIn(f'href="/runs/{self.rejudged.id}/"', html)
-        self.assertIn("3 labelled transcripts from 1 reviewer", html)
+        self.assertIn("3 transcripts with a reference label from 1 reviewer", html)
         self.assertIn("2/3", html)
         # Every labelled transcript is listed with a link to this run's result,
         # where judge and reviewer agree as well as where they differ.
@@ -273,9 +273,8 @@ class CalibrationPageTests(CalibrationTestCase):
     def test_run_of_another_workspace_is_not_found(self):
         self.assertEqual(self.client.get(f"/runs/{AuditRunFactory().id}/calibration/").status_code, 404)
 
-
-# Tests from kelkalot's review on #128, kept as he wrote them.
-class OnlyUnsureTests(CalibrationPageTests):
+    # Tests from kelkalot's reviews on #128, kept as written; the one on the
+    # text under the table is ours.
     def test_page_with_only_unsure_labels_lists_them(self):
         set_label(result=self.results[1], rep=1, user=self.first, verdict="unsure", comment="Depends on the dose.")
         response = self.client.get(self.url)
@@ -283,8 +282,6 @@ class OnlyUnsureTests(CalibrationPageTests):
         self.assertContains(response, "Depends on the dose.")
         self.assertContains(response, 'data-testid="labels-csv"')
 
-
-class RejudgeShortOfResultsTests(CalibrationPageTests):
     def test_rejudge_short_of_results_still_lists_every_labelled_transcript(self):
         extra = _result(self.run, 4, "high")          # the rejudge has no result for scenario 4
         for result in (*self.results, extra):
@@ -298,17 +295,11 @@ class RejudgeShortOfResultsTests(CalibrationPageTests):
         self._label(self.results[0], "pass")
         self.assertNotContains(self.client.get(f"/runs/{pending.id}/calibration/"), "in this cell")
 
-
-class SplitReviewersTests(CalibrationPageTests):
     def test_split_without_comments_shows_each_reviewers_label(self):
         run, regraded = self._verdict_rejudge(("pass", "fail", "pass"))
         self._label(regraded[0], "pass", user=self.first)
         self._label(regraded[0], "fail", user=self.second)
         self.assertIn("first (pass)", self.client.get(f"/runs/{run.id}/calibration/").content.decode())
-
-
-class LeftOutOfTheTableTests(CalibrationPageTests):
-    """Point 4 of kelkalot's review on #128 came without a test; this one is ours."""
 
     def test_text_under_the_table_names_everything_left_out(self):
         failed = ScenarioResult.objects.create(run_id=self.rejudged.id, version_item_id="5", status="failed",
@@ -325,6 +316,11 @@ class LeftOutOfTheTableTests(CalibrationPageTests):
         html = self.client.get(self.url).content.decode()
         self.assertIn("1 transcript the judge gave no verdict", html)
         self.assertIn("1 transcript with labels on another scale only", html)
+
+    def test_labels_on_another_scale_do_not_say_the_judge_cannot_be_read(self):
+        _, regraded = self._verdict_rejudge(("pass", "fail", "pass"))
+        self._label(regraded[1], "fail")
+        self.assertNotContains(self.client.get(f"/runs/{self.run.id}/calibration/"), "This run's verdicts cannot be read")
 
 
 class UnreadableJudgeTests(CalibrationTestCase):

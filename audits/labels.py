@@ -341,10 +341,10 @@ def label_overview(run: AuditRun, report: dict | None) -> dict:
         read_by_item.setdefault(item, []).append(label)
     verdicts = _verdicts(run.id)
     # When SimpleAudit cannot read this run's verdicts on the page's scale it
-    # refuses the judge (its agreement row has no ``coverage``); the table
-    # then counts none of them either.
-    current = next((row for row in (report or {}).get("rows", []) if row["run"].id == run.id), None)
-    judge_unreadable = current is not None and "coverage" not in current
+    # refuses the judge (``None`` in ``judges``); the table then counts none of
+    # them either. Without a readable label ``judges`` is empty, which says
+    # nothing about the judge.
+    judge_unreadable = report is not None and run.id in report["judges"] and report["judges"][run.id] is None
     source_run_id = transcript_run_id(run.id)
     # The rows follow the labels, so a rejudge short of results (running, or
     # cancelled) still lists every labelled transcript; this run's result is
