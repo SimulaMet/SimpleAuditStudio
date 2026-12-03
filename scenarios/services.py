@@ -24,8 +24,9 @@ _UNSET = object()
 
 #: Free-text notes kept in a revision's metadata for the people who write and
 #: review scenarios and results. Nothing reads them at run time: the engine
-#: renders only ``metadata.judge_notes`` into a prompt.
-SCENARIO_NOTE_KEYS = ("rationale", "clinical_assessment")
+#: renders only ``metadata.judge_notes`` into a prompt. ``grounding_url`` holds
+#: links to the sources a scenario is based on, one per line.
+SCENARIO_NOTE_KEYS = ("rationale", "clinical_assessment", "grounding_url")
 SCENARIO_NOTE_MAX = 4000
 
 
