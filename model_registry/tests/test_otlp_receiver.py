@@ -540,6 +540,14 @@ class SpanKindRefinementTest(TestCase):
         ])
         self.assertEqual(spans[0]["kind"], "RETRIEVER")
 
+    def test_other_spellings_of_retrieval_are_stored_as_retriever_kind(self):
+        # No documents attribute: the operation name alone must classify the span.
+        spans = self._post_spans([
+            _span_with_attrs("s5" * 8, "retrieve knowledge", {"gen_ai.operation.name": "retrieve"}),
+            _span_with_attrs("s6" * 8, "retriever", {"gen_ai.operation.name": "retriever"}),
+        ])
+        self.assertEqual([span["kind"] for span in spans], ["RETRIEVER", "RETRIEVER"])
+
     def test_genai_operation_is_authoritative(self):
         spans = self._post_spans([
             _span_with_attrs("s3" * 8, "some_span", {
