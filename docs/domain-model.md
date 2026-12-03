@@ -609,8 +609,8 @@ Rules:
 - the result page shows the judge's verdict next to the form, so labels
   given there are not blind the way `simpleaudit calibrate <judge> label` is
 - review mode (`/runs/<id>/review/`, `/runs/<id>/results/<rid>/review/`) is
-  a result page built for labelling: label buttons, then the conversation,
-  then the scenario. The judge's part of a transcript and other reviewers'
+  a result page built for labelling: label buttons, then the conversation
+  (with the steps an agent or retrieval run took), then the scenario. The judge's part of a transcript and other reviewers'
   labels stay out until the reviewer has labelled it; the combined verdict
   until every repetition that can be labelled has their label
 - `blind` is true for a label saved in review mode before the reveal.

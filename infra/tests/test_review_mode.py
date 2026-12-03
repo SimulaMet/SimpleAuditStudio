@@ -429,3 +429,23 @@ class SecondReviewTests(ReviewTestCase):
             self.client.post(f"/runs/{run.id}/results/{result.id}/label/", {"rep": str(rep), "verdict": "fail", "review": "1"})
         header = self._header(self.client.get(f"/runs/{run.id}/results/{result.id}/review/").content.decode())
         self.assertIn(">fail</span>", header)
+
+
+class TimelineTests(ReviewTestCase):
+    def test_trajectory_timeline_shows_before_the_label_and_the_judge_does_not(self):
+        span = {"span_id": "s1", "name": "lookup_dose", "kind": "TOOL", "start_time": 1.0, "end_time": 2.0,
+                "attributes": {"gen_ai.operation.name": "execute_tool", "gen_ai.tool.name": "lookup_dose"}}
+        traced = _graded(self.run, judgment={"severity": "high", "evidence_spans": [span]})
+
+        html = self.client.get(self._review(traced)).content.decode()
+
+        self.assertIn("Trajectory timeline", html)
+        self.assertIn("lookup_dose", html)
+        for hidden in (RATIONALE, ISSUE, "Judge summary.", "Judge rationale", "Full result (raw JSON)"):
+            self.assertNotIn(hidden, html)
+        self.assertNotIn(">high</span>", html)
+
+        self._click(traced, "high")
+        html = self.client.get(self._review(traced)).content.decode()
+        self.assertEqual(html.count("Trajectory timeline</h3>"), 1)
+        self.assertIn(RATIONALE, html)
