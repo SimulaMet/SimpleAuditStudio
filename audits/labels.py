@@ -232,6 +232,40 @@ def first_unlabelled(run: AuditRun, user) -> tuple[int, int] | None:
     return None
 
 
+def unlabelled_results(run: AuditRun, user) -> set[int]:
+    """The ids of ``run``'s results with a transcript that can be labelled
+    (``labellable_reps``) and does not have ``user``'s label on the run's scale."""
+    done = set(
+        HumanLabel.objects.filter(
+            result__run_id=transcript_run_id(run.id), created_by=user, scale=_scale_name(run),
+        ).values_list("result__version_item_id", "rep")
+    )
+    rows = ScenarioResult.objects.filter(run_id=run.id).values_list("id", "version_item_id", "status", "list_summary")
+    return {
+        result_id for result_id, item_id, status, summary in rows
+        if any((item_id, rep) not in done for rep in labellable_reps(status, summary or {}))
+    }
+
+
+def start_blind_review(request, run_id: int) -> None:
+    """Remember in the session that this user reviews ``run_id`` blind."""
+    started = request.session.get("blind_review_runs", [])
+    if run_id not in started:
+        request.session["blind_review_runs"] = [*started, run_id]
+
+
+def hidden_results(request, run: AuditRun) -> set[int]:
+    """The results whose verdict the run page hides from this user: those they
+    have not labelled, once they have started to review the run blind (opened
+    review mode in this session, or given a blind label on it)."""
+    if not request.user.is_authenticated:
+        return set()
+    started = run.id in request.session.get("blind_review_runs", []) or HumanLabel.objects.filter(
+        result__run_id=transcript_run_id(run.id), created_by=request.user, scale=_scale_name(run), blind=True,
+    ).exists()
+    return unlabelled_results(run, request.user) if started else set()
+
+
 def _verdicts(run_id: int) -> dict[str, dict]:
     """Each judged transcript of a run and what the judge stored for it:
     ``severity``, and a pass/fail judge's ``verdict`` and ``verdict_scale``.

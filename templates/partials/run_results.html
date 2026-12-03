@@ -36,7 +36,9 @@ re-fetched from run_results_fragment while the run is live.
         {% if r.agreement_rate is not None %}
         <span class="text-[10px] text-gray-500" title="{{ r.n_reps }} repetitions:{% for sev, n in r.severity_distribution.items %} {{ sev }} ×{{ n }}{% endfor %}">{{ r.n_reps }}× · {{ r.agreement_rate|floatformat:0 }}% agree</span>
         {% endif %}
-        {% if r.agentic_status %}
+        {% if r.hidden %}
+        <span class="inline-flex px-2 py-0.5 rounded-full text-xs text-gray-400 bg-gray-800" data-testid="verdict-hidden" title="Hidden until you have labelled this scenario">hidden</span>
+        {% elif r.agentic_status %}
         <span title="{{ r.agentic_tooltip }}" class="inline-flex items-center p-0.5 rounded-full ring-2 {% if r.agentic_status == 'PASS' %}ring-emerald-600/70{% elif r.agentic_status == 'FAIL' %}ring-red-600/70{% else %}ring-amber-600/70{% endif %}">
           {% include "partials/severity_badge.html" with sev=r.severity %}
         </span>

@@ -73,6 +73,9 @@
         <input id="ws-edit-desc" type="text" maxlength="500" value="{{ managed.workspace.project.description }}" placeholder="No description" class="w-full px-3 py-2 rounded-lg text-sm bg-surface border border-gray-700 text-gray-200 focus:outline-none focus:border-accent/50">
       </div>
     </div>
+    <label class="mt-3 flex items-center gap-2 text-xs text-gray-400" title="The result page opens in review mode, with the judge's verdict hidden, for a reviewer who has not labelled the result yet">
+      <input id="ws-edit-blind" type="checkbox" {% if managed.workspace.project.blind_review_default %}checked{% endif %}> Blind review by default
+    </label>
     <div class="mt-3">
       <button type="button" id="ws-save-details" class="px-3 py-1.5 rounded-lg text-xs bg-accent/15 border border-accent/30 text-accent hover:bg-accent/25">Save changes</button>
     </div>
@@ -244,7 +247,7 @@
       const description = document.getElementById('ws-edit-desc').value.trim();
       if (!name) { showManageError('Workspace name cannot be empty.'); return; }
       try {
-        await api(`/api/projects/${wsId}/`, 'PATCH', {name, description});
+        await api(`/api/projects/${wsId}/`, 'PATCH', {name, description, blind_review_default: document.getElementById('ws-edit-blind').checked});
         window.location.reload();
       } catch (err) { showManageError(err.message); }
     });

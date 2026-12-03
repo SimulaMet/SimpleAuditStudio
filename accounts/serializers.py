@@ -49,7 +49,10 @@ class WorkspaceItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Project
-        fields = ("id", "name", "slug", "description", "is_admin", "archived", "created_at", "updated_at")
+        fields = (
+            "id", "name", "slug", "description", "is_admin", "archived", "blind_review_default",
+            "created_at", "updated_at",
+        )
         read_only_fields = fields
 
     def get_is_admin(self, obj) -> bool:
@@ -72,6 +75,7 @@ class WorkspaceCreateSerializer(serializers.Serializer):
 class WorkspaceUpdateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200, required=False)
     description = serializers.CharField(required=False, allow_blank=True)
+    blind_review_default = serializers.BooleanField(required=False)
 
 
 class MemberAddSerializer(serializers.Serializer):

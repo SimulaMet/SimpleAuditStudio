@@ -3831,8 +3831,18 @@ def _result_rows(run: AuditRun, items: dict | None = None) -> list[dict]:
     return results
 
 
-def _results_context(run: AuditRun, items: dict | None = None) -> dict:
+def _results_context(run: AuditRun, request, items: dict | None = None) -> dict:
+    from audits.labels import hidden_results
+
     results = _result_rows(run, items)
+    hidden = hidden_results(request, run)
+    for row in results:
+        if row["result_id"] in hidden:
+            # Everything that tells the judge's verdict on this scenario.
+            row.update(
+                hidden=True, severity="", summary="", agreement_rate=None, severity_distribution=None,
+                agentic_status="", agentic_tooltip="",
+            )
     return {"results": results, "failure_summary": _failure_summary(results)}
 
 
@@ -3874,7 +3884,7 @@ class RunResultsFragmentView(ProjectMixin, View):
             AuditRun.objects.select_related("scenario_set_version"), pk=run_id, project=request.project
         )
         html = render_to_string(
-            "partials/run_results.html", {"run": run, **_results_context(run)}, request=request
+            "partials/run_results.html", {"run": run, **_results_context(run, request)}, request=request
         )
         return HttpResponse(html)
 
@@ -3903,7 +3913,7 @@ class RunDetailView(PublicReadableMixin, DetailView):
         run = self.object
         set_id = run.scenario_set_version.scenario_set_id
         items = {str(vi.pk): vi for vi in ScenarioSetVersionItem.objects.filter(version=run.scenario_set_version).select_related("scenario")}
-        ctx.update(_results_context(run, items))
+        ctx.update(_results_context(run, self.request, items))
         results = ctx["results"]
         ctx["shared_checks"] = _shared_checks_view(run, results)
         # Version item ids that already have a result row; the detail page seeds
@@ -5749,6 +5759,25 @@ def _judge_ref_from_run(run) -> dict | None:
 class RunResultView(PublicReadableMixin, TemplateView):
     template_name = "run_result.html"
 
+    def get(self, request, *args, **kwargs):
+        if self._opens_blind(request):
+            return redirect("run_result_review", self.kwargs["run_id"], self.kwargs["result_id"])
+        return super().get(request, *args, **kwargs)
+
+    def _opens_blind(self, request) -> bool:
+        """"Blind review by default" of the workspace: a reviewer who has not
+        labelled the result gets review mode (``?view=normal`` skips it)."""
+        from audits.labels import unlabelled_results
+        from audits.monitors import has_write_role
+
+        project = getattr(request, "project", None)
+        if not (request.user.is_authenticated and project and project.blind_review_default):
+            return False
+        if request.GET.get("view") == "normal" or not has_write_role(request.user, project):
+            return False
+        run = AuditRun.objects.filter(pk=self.kwargs["run_id"], project=project).first()
+        return run is not None and self.kwargs["result_id"] in unlabelled_results(run, request.user)
+
     def get_context_data(self, **kw):
         run_id = self.kwargs["run_id"]
         result_id = self.kwargs["result_id"]
@@ -5994,9 +6023,10 @@ class RunReviewStartView(ProjectMixin, View):
     signed-in reviewer has not labelled yet (audits.labels.first_unlabelled)."""
 
     def get(self, request, run_id):
-        from audits.labels import first_unlabelled
+        from audits.labels import first_unlabelled, start_blind_review
 
         run = get_object_or_404(AuditRun, pk=run_id, project=request.project)
+        start_blind_review(request, run.id)
         found = first_unlabelled(run, request.user)
         if found is None:
             first = ScenarioResult.objects.filter(run_id=run.id).order_by("id").values_list("id", flat=True).first()
@@ -6033,15 +6063,20 @@ class RunResultReviewView(ProjectMixin, RunResultView):
             return redirect("run_result", kwargs["run_id"], kwargs["result_id"])
         return super().dispatch(request, *args, **kwargs)
 
+    def _opens_blind(self, request) -> bool:
+        return False   # already there
+
     def get_context_data(self, **kw):
         from audits.labels import (
             asks_for_comment,
             combined_verdict,
             has_judged_answer,
             judge_levels,
+            start_blind_review,
         )
 
         ctx = super().get_context_data(**kw)
+        start_blind_review(self.request, ctx["run"].id)
         reps = ctx["reps"]
         levels = judge_levels(ctx["sr"], ctx["label_scale"]["name"])
         for rep in reps:

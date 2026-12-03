@@ -613,6 +613,13 @@ Rules:
   (with the steps an agent or retrieval run took), then the scenario. The judge's part of a transcript and other reviewers'
   labels stay out until the reviewer has labelled it; the combined verdict
   until every repetition that can be labelled has their label
+- a reviewer who has started to review a run blind (opened review mode in the
+  session, or given a blind label on it) does not see the judge's severity,
+  summary or check status of a scenario in the run page's results list until
+  they have labelled it. The run page's other parts are not hidden
+- "Blind review by default" (`Project.blind_review_default`, off, set by a
+  workspace admin) opens the result page in review mode for a reviewer who has
+  not labelled the result; `?view=normal` opens the normal page
 - `blind` is true for a label saved in review mode before the reveal.
   Changing its verdict afterwards makes it false; a comment leaves it as it
   is. Labels from the normal result page are false. It records what the page

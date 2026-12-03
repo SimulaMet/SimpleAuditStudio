@@ -55,6 +55,9 @@ class Project(models.Model):
     # Soft-hide a workspace that still contains data. Members keep read access;
     # all mutations are blocked for non-superusers. Never deletes data.
     archived = models.BooleanField(default=False, db_index=True)
+    # The result page opens in review mode (the judge hidden) for a reviewer
+    # who has not labelled the result yet.
+    blind_review_default = models.BooleanField("Blind review by default", default=False)
     # Who created the workspace (null for system-seeded workspaces, e.g. the
     # bootstrapped "default" one created by setup_local).
     created_by = models.ForeignKey(
