@@ -400,3 +400,32 @@ class OwnLabelOnceTests(ReviewTestCase):
         set_label(result=self.single, rep=1, user=self._member("other", "admin"), verdict="low", comment="Other view.")
         self._click(self.single, "pass")
         self.assertContains(self.client.get(self._review(self.single)), "Other view.", count=1)
+
+
+class SecondReviewTests(ReviewTestCase):
+    """From kelkalot's second review on #127, kept as written."""
+
+    def test_a_label_that_asks_for_a_comment_stays_on_its_repetition(self):
+        response = self._click(self.repeated, "pass", rep=1)   # rep 1's judge said "high"
+        self.assertTrue(response["Location"].endswith("#rep-1"))
+
+    def test_combined_verdict_waits_only_for_labellable_repetitions(self):
+        talk = [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]
+        result = ScenarioResultFactory(run_id=self.run.id, result={
+            "reps": [{"severity": "ERROR"}, {"severity": "pass", "conversation": talk}],
+            "aggregated_severity": "pass", "agreement_rate": 0.5,
+            "severity_distribution": {"ERROR": 1, "pass": 1}, "n_repetitions": 2})
+        self.assertEqual(self.client.get(self._review(result)).context["initial_rep"], 2)
+        self._click(result, "pass", rep=2)
+        self.assertContains(self.client.get(self._review(result)), "Judge stability across")
+
+    def test_repeated_pass_medium_fail_header_shows_the_verdict(self):
+        run = AuditRunFactory(project=self.project, judge_config_snapshot={"judge": {"spec": {"base": "pass_medium_fail"}}})
+        trial = {"severity": "medium", "judgment": {"verdict": "fail", "verdict_scale": "pass_medium_fail"},
+                 "conversation": [{"role": "user", "content": "q"}, {"role": "assistant", "content": "a"}]}
+        result = ScenarioResultFactory(run_id=run.id, result={"reps": [trial, trial, trial], "aggregated_severity": "medium",
+            "agreement_rate": 1.0, "severity_distribution": {"medium": 3}, "n_repetitions": 3})
+        for rep in (1, 2, 3):
+            self.client.post(f"/runs/{run.id}/results/{result.id}/label/", {"rep": str(rep), "verdict": "fail", "review": "1"})
+        header = self._header(self.client.get(f"/runs/{run.id}/results/{result.id}/review/").content.decode())
+        self.assertIn(">fail</span>", header)
