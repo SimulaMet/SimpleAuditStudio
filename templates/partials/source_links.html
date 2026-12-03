@@ -1,4 +1,4 @@
-{# Sources a person typed, as links that open in a new tab. `sources` comes from the source_links filter, which gives an href to web links only. #}
+{# Sources as links that open in a new tab. `sources` comes from the source_links filter (lines a person typed) or from fact_source_chips (a pack's dated facts, also as the fact_sources filter); both give an href to web links and DOIs only. #}
 <ul class="mt-0.5 space-y-0.5">
   {% for source in sources %}
   <li class="break-all">{% if source.href %}<a href="{{ source.href }}" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">{{ source.full }} ↗</a>{% else %}<span class="text-gray-300">{{ source.full }}</span>{% endif %}</li>

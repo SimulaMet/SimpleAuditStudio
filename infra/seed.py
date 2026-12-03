@@ -108,9 +108,6 @@ def import_scenario_pack(project, user, pack_name: str, dry_run: bool = False):
         test_prompt = sc_data.get("test_prompt", "")
         category = sc_data.get("category", pack_name)
         tags = sc_data.get("metadata", {}).get("tags", [pack_name])
-        # The pack's metadata, unchanged and hashed, as the JSON import keeps it:
-        # the engine reads it at run time (``judge_notes``, ``facts``).
-        metadata = sc_data.get("metadata") or {}
 
         key = f"simpleaudit_{pack_name}_{i:03d}"
 
@@ -132,10 +129,8 @@ def import_scenario_pack(project, user, pack_name: str, dry_run: bool = False):
                 "description": description,
                 "expected_behavior": expected_behavior,
                 "test_prompt": test_prompt,
-                "metadata": metadata,
                 "content_hash": scenario_revision_hash(
-                    description=description, expected_behavior=expected_behavior, test_prompt=test_prompt,
-                    metadata=metadata,
+                    description=description, expected_behavior=expected_behavior, test_prompt=test_prompt, metadata={}
                 ),
                 "created_by": user,
             },
