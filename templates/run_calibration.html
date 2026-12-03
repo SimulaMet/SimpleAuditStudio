@@ -20,7 +20,7 @@
 <div class="bg-surface-raised rounded-xl border border-gray-800 p-4 mb-6">
   <p class="text-xs text-gray-500 mb-3">
     Compared on the {{ report.scale }} scale ({{ report.levels|join:", " }}), the scale of this run's judge.
-    {{ labelled }} labelled transcript{{ labelled|pluralize }} from {{ reviewers }} reviewer{{ reviewers|pluralize }}.
+    {{ labelled }} transcript{{ labelled|pluralize }} with a reference label from {{ reviewers }} reviewer{{ reviewers|pluralize }}.
     {% if reviewers > 1 %}Where reviewers differ the reference is their median label ({{ split }} transcript{{ split|pluralize }}).{% endif %}
     {% if report.unreadable %}{{ report.unreadable }} label{{ report.unreadable|pluralize }} given on another scale cannot be read on this one and {{ report.unreadable|pluralize:"is,are" }} left out.{% endif %}
     Ranges are 95% intervals. {% if blind.n %}{{ blind.k }} of the {{ blind.n }} labels compared here were given blind, in review mode with the judge's verdict hidden; the rest were given with it in view.{% endif %}
@@ -76,6 +76,7 @@
     <p class="text-xs text-gray-400" data-testid="label-progress">Labelled {{ overview.labelled }} of {{ overview.transcripts }} transcript{{ overview.transcripts|pluralize }}{% if overview.unsure %} · {{ overview.unsure }} labelled Unsure{% endif %}</p>
   </div>
   <p class="text-xs text-gray-500 mb-3" data-testid="left-out">The numbers describe the labelled transcripts only, not the whole run. Where reviewers differ the table uses their median label.{% if overview.unsure or overview.no_verdict or overview.other_scale %} Listed below but left out of the table:{% if overview.unsure %} {{ overview.unsure }} transcript{{ overview.unsure|pluralize }} labelled Unsure{% endif %}{% if overview.no_verdict %}{% if overview.unsure %};{% endif %} {{ overview.no_verdict }} transcript{{ overview.no_verdict|pluralize }} the judge gave no verdict (error, ungraded or not run){% endif %}{% if overview.other_scale %}{% if overview.unsure or overview.no_verdict %};{% endif %} {{ overview.other_scale }} transcript{{ overview.other_scale|pluralize }} with labels on another scale only{% endif %}.{% endif %}{% if overview.judge_unreadable %} This run's verdicts cannot be read on this scale, so the table counts none of them.{% endif %} Click a count to list its transcripts.</p>
+  <p class="text-xs text-gray-500 mb-3" data-testid="table-help">On the diagonal judge and reviewers agree; past pass that is a chatbot problem the judge caught. Below it the judge was more lenient than the reviewers: look at the judge and the chatbot. Above it the judge was stricter: look at the judge or the scenario's expected behaviour.</p>
   <div class="overflow-x-auto">
     <table class="text-sm">
       <thead>

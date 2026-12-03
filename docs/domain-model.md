@@ -657,7 +657,7 @@ SimpleAudit's `calibration` module (`audits.labels.calibration`,
   are labelled and how many are labelled Unsure only; the numbers describe
   the labelled transcripts, not the run
 - the list of every labelled transcript gives both verdicts, each reviewer's
-  comment and a link to the result; `/runs/<id>/calibration/labels.csv`
+  label and comment, and a link to the result; `/runs/<id>/calibration/labels.csv`
   downloads the same rows. Both are for workspace members
 
 ## 7. Comparison
