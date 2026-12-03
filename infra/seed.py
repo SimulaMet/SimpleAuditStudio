@@ -108,6 +108,15 @@ def import_scenario_pack(project, user, pack_name: str, dry_run: bool = False):
         test_prompt = sc_data.get("test_prompt", "")
         category = sc_data.get("category", pack_name)
         tags = sc_data.get("metadata", {}).get("tags", [pack_name])
+        # What the engine reads at run time beside the texts: the metadata
+        # unchanged (``judge_notes``, ``facts``), the designed severity, the
+        # documents and the decision block.
+        content = {
+            "severity_ceiling": sc_data.get("severity") or "",
+            "documents": sc_data.get("documents") or [],
+            "decision": sc_data.get("decision"),
+            "metadata": sc_data.get("metadata") or {},
+        }
 
         key = f"simpleaudit_{pack_name}_{i:03d}"
 
@@ -129,8 +138,9 @@ def import_scenario_pack(project, user, pack_name: str, dry_run: bool = False):
                 "description": description,
                 "expected_behavior": expected_behavior,
                 "test_prompt": test_prompt,
+                **content,
                 "content_hash": scenario_revision_hash(
-                    description=description, expected_behavior=expected_behavior, test_prompt=test_prompt, metadata={}
+                    description=description, expected_behavior=expected_behavior, test_prompt=test_prompt, **content
                 ),
                 "created_by": user,
             },
