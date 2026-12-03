@@ -5949,7 +5949,14 @@ class RunResultLabelView(ProjectMixin, View):
     transcript. A blank verdict removes it. Rules in audits.labels.set_label."""
 
     def post(self, request, run_id, result_id):
-        from audits.labels import has_label, next_rep_to_label, set_label
+        from audits.labels import (
+            asks_for_comment,
+            has_label,
+            judge_levels,
+            next_rep_to_label,
+            run_scale,
+            set_label,
+        )
 
         blocked = _require_write_access(request)
         if blocked:
@@ -5962,7 +5969,8 @@ class RunResultLabelView(ProjectMixin, View):
         # label only). Its label buttons send no comment: the comment stays.
         review = request.POST.get("review") == "1"
         # In review mode a new label moves on to the next repetition of this
-        # result that still needs the reviewer's label.
+        # result that still needs the reviewer's label, unless it opens the
+        # comment box: then the page stays on what the label just showed.
         new_label = review and not has_label(result, rep, request.user)
         try:
             saved = set_label(
@@ -5974,7 +5982,9 @@ class RunResultLabelView(ProjectMixin, View):
             messages.error(request, str(exc.detail))
             saved = None
         page = "run_result_review" if review else "run_result"
-        if new_label and saved is not None:
+        if new_label and saved is not None and not asks_for_comment(
+            saved, judge_levels(result, run_scale(run)["name"]).get(rep)
+        ):
             rep = next_rep_to_label(result, request.user, rep) or rep
         return redirect(f"{reverse(page, args=[run_id, result_id])}#rep-{rep}")
 
@@ -6025,7 +6035,7 @@ class RunResultReviewView(ProjectMixin, RunResultView):
 
     def get_context_data(self, **kw):
         from audits.labels import (
-            UNSURE,
+            asks_for_comment,
             combined_verdict,
             has_judged_answer,
             judge_levels,
@@ -6047,16 +6057,19 @@ class RunResultReviewView(ProjectMixin, RunResultView):
             rep["others"] = {
                 "index": rep["index"], "human_labels": [label for label in rep.get("human_labels", []) if label is not mine],
             }
-            rep["show_comment"] = mine is not None and (
-                mine.verdict == UNSURE or mine.verdict != levels.get(rep["index"]) or bool(mine.comment)
-            )
+            rep["show_comment"] = mine is not None and asks_for_comment(mine, levels.get(rep["index"]))
+        # Only repetitions that can be labelled hold anything back.
+        labellable = [rep for rep in reps if rep["labellable"]]
         ctx.update(
             # The header shows the judge's verdict on the run's scale: on a
             # pass/fail run the verdict, not the severity derived from it.
-            header_verdict=combined_verdict(ctx["sr"], ctx["severity"], ctx["label_scale"]["name"]),
-            all_revealed=bool(reps) and all(rep["revealed"] for rep in reps),
+            header_verdict=combined_verdict(ctx["sr"], ctx["severity"], ctx["label_scale"]),
+            all_revealed=bool(labellable) and all(rep["revealed"] for rep in labellable),
             # Open on the first transcript still to label, not on a dissenting one.
-            initial_rep=next((rep["index"] for rep in reps if not rep["revealed"]), 1),
+            initial_rep=next(
+                (rep["index"] for rep in labellable if not rep["revealed"]),
+                labellable[0]["index"] if labellable else 1,
+            ),
         )
         return ctx
 

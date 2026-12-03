@@ -612,7 +612,7 @@ Rules:
   a result page built for labelling: label buttons, then the conversation,
   then the scenario. The judge's part of a transcript and other reviewers'
   labels stay out until the reviewer has labelled it; the combined verdict
-  until every repetition has their label
+  until every repetition that can be labelled has their label
 - `blind` is true for a label saved in review mode before the reveal.
   Changing its verdict afterwards makes it false; a comment leaves it as it
   is. Labels from the normal result page are false. It records what the page

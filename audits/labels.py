@@ -1,6 +1,8 @@
 """Human labels: a reviewer's own verdict and comment on a judged transcript."""
 from __future__ import annotations
 
+from collections import Counter
+
 from django.db import transaction
 
 from accounts.models import ProjectMembership
@@ -137,14 +139,26 @@ def _stored_verdict(trial: dict, severity: str | None = None) -> dict:
     return stored
 
 
-def combined_verdict(result: ScenarioResult, severity: str, scale: str) -> str:
-    """The judge's verdict on the whole of ``result`` as a level of ``scale``:
-    ``severity`` is the combined severity the result page shows, read onto
-    ``scale`` together with a pass/fail judge's own verdict where one is
-    stored for the whole result."""
+def combined_verdict(result: ScenarioResult, severity: str, scale: dict) -> str:
+    """The judge's verdict on the whole of ``result`` as a level of ``scale``
+    (``run_scale``): ``severity`` is the combined severity the result page
+    shows, read onto ``scale`` together with a pass/fail judge's own verdict
+    where one is stored for the whole result.
+
+    A repeated result stores the verdicts per repetition only. There the most
+    common one counts and a tie goes to the stricter, as SimpleAudit combines
+    the severities."""
     from infra import engine
 
-    return engine.judge_level(_stored_verdict(result.result or {}, severity), scale)
+    data = result.result or {}
+    reps = data.get("reps")
+    stored = [_stored_verdict(rep) for rep in reps if isinstance(rep, dict)] if isinstance(reps, list) else []
+    if any(trial.get("verdict_scale") for trial in stored):
+        counts = Counter(engine.judge_level(trial, scale["name"]) for trial in stored)
+        # ERROR and ungraded rank above the levels, as in SimpleAudit.
+        rank = {level: position for position, level in enumerate(scale["levels"])}
+        return max(counts, key=lambda level: (counts[level], rank.get(level, len(rank))))
+    return engine.judge_level(_stored_verdict(data, severity), scale["name"])
 
 
 def _rep_count(summary: dict) -> int:
@@ -180,6 +194,12 @@ def _labelled_reps(result: ScenarioResult, user) -> set[int]:
 def has_label(result: ScenarioResult, rep: int, user) -> bool:
     """Whether ``user`` has labelled repetition ``rep`` of ``result`` on the scale of its run."""
     return rep in _labelled_reps(result, user)
+
+
+def asks_for_comment(label: HumanLabel, judge: str | None) -> bool:
+    """Whether review mode shows the comment box for ``label``: the judge's
+    verdict does not match it, it is Unsure, or it has a comment."""
+    return label.verdict == UNSURE or label.verdict != judge or bool(label.comment)
 
 
 def next_rep_to_label(result: ScenarioResult, user, after: int) -> int | None:
