@@ -199,6 +199,56 @@ class ScenarioResultPagingTests(_ResultPagesBase):
             self.assertNotIn(self.foreign.pk, (resp.context["prev_result_id"], resp.context["next_result_id"]))
             self.assertNotContains(resp, f"/results/{self.foreign.pk}/")
 
+    def test_arrow_keys_follow_the_previous_and_next_links(self):
+        html = self.client.get(self._url(self.middle)).content.decode()
+        script = html[html.index("// Arrow keys:"):]
+        script = script[:script.index("</script>")]
+
+        # The keys open the paging links, so they keep the run page's order.
+        self.assertIn("[data-testid=result-paging]", script)
+        self.assertIn("e.key === 'ArrowRight' ? 'a[rel=next]' : 'a[rel=prev]'", script)
+        # At either end the link is missing, and the key then does nothing.
+        self.assertIn("if (!link) return;", script)
+
+    def test_arrow_keys_stay_off_in_fields_with_modifiers_and_over_an_enlarged_image(self):
+        html = self.client.get(self._url(self.middle)).content.decode()
+        script = html[html.index("// Arrow keys:"):]
+        script = script[:script.index("</script>")]
+
+        # Text fields, dropdowns and the label comment box keep their arrows.
+        self.assertIn("target.closest('input, textarea, select, [contenteditable]')", script)
+        # Browser shortcuts such as Alt+Left keep working.
+        self.assertIn("e.ctrlKey || e.altKey || e.shiftKey || e.metaKey", script)
+        # An open lightbox swallows the keys.
+        self.assertIn("lightbox && !lightbox.classList.contains('hidden')", script)
+
+    def test_arrow_keys_stay_off_inside_the_raw_json_box(self):
+        html = self.client.get(self._url(self.middle)).content.decode()
+        script = html[html.index("// Arrow keys:"):]
+        script = script[:script.index("</script>")]
+        # The raw JSON box is a <pre>: with focus or the key event inside it, or
+        # the text selection while nothing has focus, the arrows scroll the box
+        # and do not page. A <pre> that cannot scroll sideways does not count.
+        self.assertIn('<pre class="mt-3 text-xs text-gray-400 font-mono overflow-x-auto', html)
+        self.assertIn("if (inScrollingPre(target)) return;", script)
+        self.assertIn("target === document.body && inScrollingPre(window.getSelection", script)
+        self.assertIn("pre.scrollWidth > pre.clientWidth", script)
+
+    def test_paging_nav_carries_the_id_the_arrow_keys_look_up(self):
+        html = self.client.get(self._url(self.middle)).content.decode()
+        nav = html[html.index('<nav class="flex items-center gap-3 text-xs text-gray-500"'):]
+        nav = nav[:nav.index("</nav>")]
+        self.assertIn('data-testid="result-paging"', nav)
+        self.assertIn('rel="prev" title="Left arrow key"', nav)
+        self.assertIn('rel="next" title="Right arrow key"', nav)
+
+    def test_held_arrow_key_does_not_page_past_several_results(self):
+        html = self.client.get(self._url(self.middle)).content.decode()
+        script = html[html.index("// Arrow keys:"):]
+        script = script[:script.index("</script>")]
+        # A held key repeats its keydown on every page it lands on; only the first press pages.
+        self.assertIn("e.defaultPrevented || e.isComposing || e.repeat", script)
+
     def test_run_with_one_result_shows_no_paging(self):
         run = AuditRunFactory(project=self.project)
         only = ScenarioResultFactory(run_id=run.id)
