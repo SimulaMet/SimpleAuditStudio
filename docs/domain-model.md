@@ -95,14 +95,34 @@ creates a new revision. Optional-by-wording (lines starting "Optionally",
 the engine converts such strings when it re-grades old results.
 
 Scenario notes: `metadata.rationale` (why the scenario exists and why the
-expected behaviour is right) and `metadata.clinical_assessment` (a reviewer's
-clinical comment) are free text for people, set from the scenario form
+expected behaviour is right), `metadata.clinical_assessment` (a reviewer's
+clinical comment) and `metadata.grounding_url` (the sources the scenario is
+based on, one per line) are free text for people, set from the scenario form
 (`scenarios.services.with_scenario_notes`, 4000 characters each; a blank note
 has no key). No prompt carries them: of a scenario's metadata the engine
 renders only `judge_notes`. Like all metadata they belong to the revision, so
 changing one creates a new revision, and they travel with export and import.
 The Scenarios page shows them, and the result page shows them to workspace
-members (not on public experiment pages).
+members (not on public experiment pages). A grounding line that is a web
+address or a DOI is a link that opens in a new tab; any other line stays text.
+The `source_url` of each fact in `metadata.facts` (the dated facts of a
+SimpleAudit pack, which the fact-check judge reads) is shown the same way,
+as "Fact sources"; no other metadata text is scanned for links. The list is
+for workspace members, but the facts are not: the engine copies them, with
+`source_url`, into `judgment.scenario_metadata`, and a public result shows
+them in its raw result, as it already does for JSON-imported facts.
+
+Pack import: importing a SimpleAudit pack (`infra.seed.import_scenario_pack`)
+keeps each scenario's `metadata`, severity (as `severity_ceiling`),
+`documents` and `decision` block in its revision and in its content hash. It
+leaves out `file_uri` (in a pack an absolute path inside the installed
+package, so it differs between installs), and `source`, `as_of`,
+`conversation`, `language`, `subcategory` and `schema_version`, which a
+revision has no field for. A pack that is already imported is not changed: an
+existing set with a published version is skipped, and a set that was deleted
+gets its old revisions back when the pack is imported again, because scenarios
+are reused by key. Content the import did not keep earlier comes in only with
+a fresh import, in a project that has none of the pack's scenarios.
 
 Rules:
 
@@ -657,6 +677,15 @@ SimpleAudit's `calibration` module (`audits.labels.calibration`,
   ladder: reference high or critical, judge pass or low)
 - a labelled transcript the judge has no verdict for (error, ungraded, not
   run) is counted apart, not as a disagreement
+- below the rows, the reviewers' label against this run's judge as a cross
+  table (reviewers' median label by judge verdict, with totals), counted
+  over the compared transcripts (`audits.labels.label_overview`). A cell
+  links to its transcripts. The page says how many of the run's transcripts
+  are labelled and how many are labelled Unsure only; the numbers describe
+  the labelled transcripts, not the run
+- the list of every labelled transcript gives both verdicts, each reviewer's
+  label and comment, and a link to the result; `/runs/<id>/calibration/labels.csv`
+  downloads the same rows. Both are for workspace members
 
 ## 7. Comparison
 

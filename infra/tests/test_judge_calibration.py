@@ -1,7 +1,8 @@
 """Judge calibration: how the judges tried on the same transcripts agree with human labels."""
 from django.test import Client, TestCase
 
-from audits.labels import calibration, set_label
+from audits.events import ScenarioResult
+from audits.labels import calibration, label_overview, set_label
 from infra.tests.factories import (
     AuditRunFactory,
     MembershipFactory,
@@ -211,7 +212,7 @@ class CalibrationPageTests(CalibrationTestCase):
         response = self.client.get(self.url)
         self.assertContains(response, "No transcript of this run has a human label yet")
 
-    def test_page_lists_every_judge_and_links_this_runs_disagreements(self):
+    def test_page_lists_every_judge_and_links_this_runs_labelled_transcripts(self):
         for result, severity in zip(self.results, ("pass", "medium", "low"), strict=True):
             self._label(result, severity)
 
@@ -219,11 +220,16 @@ class CalibrationPageTests(CalibrationTestCase):
 
         self.assertIn(f'href="/runs/{self.run.id}/"', html)
         self.assertIn(f'href="/runs/{self.rejudged.id}/"', html)
-        self.assertIn("3 labelled transcripts from 1 reviewer", html)
+        self.assertIn("3 transcripts with a reference label from 1 reviewer", html)
         self.assertIn("2/3", html)
-        # The rejudged run's judge said pass where the reviewer said low: linked to that result.
-        self.assertIn(f'href="/runs/{self.rejudged.id}/results/{self.regraded[2].id}/#rep-1"', html)
-        self.assertNotIn(f'/results/{self.regraded[0].id}/', html)
+        # Every labelled transcript is listed with a link to this run's result,
+        # where judge and reviewer agree as well as where they differ.
+        for result in self.regraded:
+            self.assertIn(f'href="/runs/{self.rejudged.id}/results/{result.id}/#rep-1"', html)
+        # The cell where the judge said pass and the reviewer low lists that one only.
+        cell = self.client.get(f"{self.url}?reviewers=low&judge=pass").content.decode()
+        self.assertIn(f'href="/runs/{self.rejudged.id}/results/{self.regraded[2].id}/#rep-1"', cell)
+        self.assertNotIn(f'/results/{self.regraded[0].id}/', cell)
         self.assertIn("indicative only", html)
 
     def test_pass_fail_page_names_its_scale_and_leaves_out_the_ordinal_columns(self):
@@ -266,3 +272,75 @@ class CalibrationPageTests(CalibrationTestCase):
 
     def test_run_of_another_workspace_is_not_found(self):
         self.assertEqual(self.client.get(f"/runs/{AuditRunFactory().id}/calibration/").status_code, 404)
+
+    # Tests from kelkalot's reviews on #128, kept as written; the one on the
+    # text under the table is ours.
+    def test_page_with_only_unsure_labels_lists_them(self):
+        set_label(result=self.results[1], rep=1, user=self.first, verdict="unsure", comment="Depends on the dose.")
+        response = self.client.get(self.url)
+        self.assertNotContains(response, "given on another scale")
+        self.assertContains(response, "Depends on the dose.")
+        self.assertContains(response, 'data-testid="labels-csv"')
+
+    def test_rejudge_short_of_results_still_lists_every_labelled_transcript(self):
+        extra = _result(self.run, 4, "high")          # the rejudge has no result for scenario 4
+        for result in (*self.results, extra):
+            self._label(result, "pass")
+        overview = label_overview(self.rejudged, calibration(self.rejudged))
+        self.assertEqual([row["item"] for row in overview["rows"]], ["1#1", "2#1", "3#1", "4#1"])
+
+    def test_rejudge_without_results_does_not_speak_of_a_cell(self):
+        pending = AuditRunFactory(project=self.project, status="running",
+                                  runtime_metadata={"rejudged_from": {"run_id": self.run.id, "name": "Source"}})
+        self._label(self.results[0], "pass")
+        self.assertNotContains(self.client.get(f"/runs/{pending.id}/calibration/"), "in this cell")
+
+    def test_split_without_comments_shows_each_reviewers_label(self):
+        run, regraded = self._verdict_rejudge(("pass", "fail", "pass"))
+        self._label(regraded[0], "pass", user=self.first)
+        self._label(regraded[0], "fail", user=self.second)
+        self.assertIn("first (pass)", self.client.get(f"/runs/{run.id}/calibration/").content.decode())
+
+    def test_text_under_the_table_names_everything_left_out(self):
+        failed = ScenarioResult.objects.create(run_id=self.rejudged.id, version_item_id="5", status="failed",
+                                               result={"error": "Target timed out"})
+        _result(self.run, 5, "pass")
+        for result in self.results:
+            self._label(result, "pass")
+        set_label(result=failed, rep=1, user=self.first, verdict="pass")
+        # A transcript labelled only on a pass/fail scale, which this severity page cannot read.
+        pass_fail = AuditRunFactory(project=self.project, judge_config_snapshot={"judge": {"spec": {"base": "pass_fail"}}},
+                                    runtime_metadata={"rejudged_from": {"run_id": self.run.id, "name": "Source"}})
+        _result(self.run, 6, "pass")
+        self._label(_result(pass_fail, 6, "critical", "fail"), "fail")
+        html = self.client.get(self.url).content.decode()
+        self.assertIn("1 transcript the judge gave no verdict", html)
+        self.assertIn("1 transcript with labels on another scale only", html)
+
+    def test_labels_on_another_scale_do_not_say_the_judge_cannot_be_read(self):
+        _, regraded = self._verdict_rejudge(("pass", "fail", "pass"))
+        self._label(regraded[1], "fail")
+        self.assertNotContains(self.client.get(f"/runs/{self.run.id}/calibration/"), "This run's verdicts cannot be read")
+
+
+class UnreadableJudgeTests(CalibrationTestCase):
+    def test_cross_table_counts_nothing_the_agreement_cannot_read(self):
+        run, regraded = self._verdict_rejudge(("pass", "fail", "pass"))
+        ScenarioResult.objects.filter(pk=regraded[0].pk).update(
+            list_summary={"severity": "pass", "verdict": "pass", "verdict_scale": "Pass_Fail", "has_reps": False})
+        for result, verdict in zip(regraded, ("pass", "fail", "pass"), strict=True):
+            self._label(result, verdict)
+        report = calibration(run)
+        current = next(row for row in report["rows"] if row["run"].id == run.id)
+        self.assertNotIn("coverage", current)
+        self.assertEqual(label_overview(run, report)["table"]["compared"], 0)
+
+
+class UnsureBesideOtherScaleTests(CalibrationTestCase):
+    def test_unsure_beside_a_label_on_another_scale_counts_as_unsure(self):
+        _, regraded = self._verdict_rejudge(("pass", "fail", "pass"))
+        self._label(regraded[1], "fail")
+        self._label(self.results[1], "unsure")
+        self._label(self.results[0], "pass")
+        report = calibration(self.run)
+        self.assertEqual(label_overview(self.run, report)["unsure"], report["reference"]["n_unsure"])

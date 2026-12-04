@@ -143,6 +143,11 @@ _OPERATION_NAME_TO_KIND = {
     "invoke_agent": "AGENT",
     "invoke_workflow": "AGENT",
     "retrieval": "RETRIEVER",
+    # The spellings the receiver also keeps as a retrieval step
+    # (audits.agentic.trajectory._kind). Unlisted, they were stored as CHAIN,
+    # which a run then drops as noise.
+    "retriever": "RETRIEVER",
+    "retrieve": "RETRIEVER",
     "embeddings": "EMBEDDING",
     "embedding": "EMBEDDING",
     "rerank": "RERANKER",

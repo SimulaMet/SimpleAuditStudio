@@ -11,15 +11,16 @@
 <div class="bg-surface-raised rounded-xl border border-gray-800 p-8 text-center">
   <p class="text-sm text-gray-500">No transcript of this run has a human label yet. Open a result and add one.</p>
 </div>
-{% elif not labelled %}
+{% else %}
+{% if not labelled %}
 <div class="bg-surface-raised rounded-xl border border-gray-800 p-8 text-center">
-  <p class="text-sm text-gray-500">The labels on these transcripts were given on another scale and cannot be read on the {{ report.scale }} scale ({{ report.levels|join:", " }}) of this run's judge. Open a result of this run and label it, or open the calibration of the run the labels were given in.</p>
+  {% if overview.unsure and not report.unreadable %}<p class="text-sm text-gray-500">Every label on these transcripts is Unsure, so there is nothing to compare a judge with yet. They are listed below.</p>{% else %}<p class="text-sm text-gray-500">The labels on these transcripts were given on another scale and cannot be read on the {{ report.scale }} scale ({{ report.levels|join:", " }}) of this run's judge. Open a result of this run and label it, or open the calibration of the run the labels were given in.</p>{% endif %}
 </div>
 {% else %}
 <div class="bg-surface-raised rounded-xl border border-gray-800 p-4 mb-6">
   <p class="text-xs text-gray-500 mb-3">
     Compared on the {{ report.scale }} scale ({{ report.levels|join:", " }}), the scale of this run's judge.
-    {{ labelled }} labelled transcript{{ labelled|pluralize }} from {{ reviewers }} reviewer{{ reviewers|pluralize }}.
+    {{ labelled }} transcript{{ labelled|pluralize }} with a reference label from {{ reviewers }} reviewer{{ reviewers|pluralize }}.
     {% if reviewers > 1 %}Where reviewers differ the reference is their median label ({{ split }} transcript{{ split|pluralize }}).{% endif %}
     {% if report.unreadable %}{{ report.unreadable }} label{{ report.unreadable|pluralize }} given on another scale cannot be read on this one and {{ report.unreadable|pluralize:"is,are" }} left out.{% endif %}
     Ranges are 95% intervals. {% if blind.n %}{{ blind.k }} of the {{ blind.n }} labels compared here were given blind, in review mode with the judge's verdict hidden; the rest were given with it in view.{% endif %}
@@ -68,20 +69,77 @@
   {% endif %}{% endfor %}
 </div>
 
-<div class="bg-surface-raised rounded-xl border border-gray-800 p-4">
-  <h2 class="text-sm font-semibold text-gray-300 mb-3">Where this run's judge and the reviewers differ</h2>
-  {% if disagreements %}
-  <ul class="space-y-1.5 text-sm" data-testid="calibration-disagreements">
-    {% for d in disagreements %}
-    <li class="flex flex-wrap items-center gap-2">
-      {% if d.result_id %}<a href="{% url 'run_result' run.id d.result_id %}#rep-{{ d.rep }}" class="text-gray-200 hover:text-accent">{{ d.name }}</a>{% else %}<span class="text-gray-200">{{ d.name }}</span>{% endif %}
-      <span class="text-xs text-gray-500">human</span>{% include "partials/severity_badge.html" with sev=d.human %}
-      <span class="text-xs text-gray-500">judge</span>{% include "partials/severity_badge.html" with sev=d.judge %}
-    </li>
-    {% endfor %}
-  </ul>
+{% endif %}
+<div class="bg-surface-raised rounded-xl border border-gray-800 p-4 mb-6" data-testid="label-cross-table">
+  <div class="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+    <h2 class="text-sm font-semibold text-gray-300">Reviewers against this run's judge</h2>
+    <p class="text-xs text-gray-400" data-testid="label-progress">Labelled {{ overview.labelled }} of {{ overview.transcripts }} transcript{{ overview.transcripts|pluralize }}{% if overview.unsure %} · {{ overview.unsure }} labelled Unsure{% endif %}</p>
+  </div>
+  <p class="text-xs text-gray-500 mb-3" data-testid="left-out">The numbers describe the labelled transcripts only, not the whole run. Where reviewers differ the table uses their median label.{% if overview.unsure or overview.no_verdict or overview.other_scale %} Listed below but left out of the table:{% if overview.unsure %} {{ overview.unsure }} transcript{{ overview.unsure|pluralize }} labelled Unsure{% endif %}{% if overview.no_verdict %}{% if overview.unsure %};{% endif %} {{ overview.no_verdict }} transcript{{ overview.no_verdict|pluralize }} the judge gave no verdict (error, ungraded or not run){% endif %}{% if overview.other_scale %}{% if overview.unsure or overview.no_verdict %};{% endif %} {{ overview.other_scale }} transcript{{ overview.other_scale|pluralize }} with labels on another scale only{% endif %}.{% endif %}{% if overview.judge_unreadable %} This run's verdicts cannot be read on this scale, so the table counts none of them.{% endif %} Click a count to list its transcripts.</p>
+  <p class="text-xs text-gray-500 mb-3" data-testid="table-help">On the diagonal judge and reviewers agree; past pass that is a chatbot problem the judge caught. Below it the judge was more lenient than the reviewers: look at the judge and the chatbot. Above it the judge was stricter: look at the judge or the scenario's expected behaviour.</p>
+  <div class="overflow-x-auto">
+    <table class="text-sm">
+      <thead>
+        <tr class="text-xs text-gray-500 border-b border-gray-800">
+          <th class="py-2 pr-4"></th>
+          {% for level in overview.table.levels %}<th class="py-2 px-3 font-medium text-center">Judge: {{ level }}</th>{% endfor %}
+          <th class="py-2 pl-3 font-medium text-center">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in overview.table.rows %}
+        <tr class="border-b border-gray-800/60">
+          <th class="py-2 pr-4 text-left text-xs font-medium text-gray-400">Reviewers: {{ row.reviewers }}</th>
+          {% for c in row.cells %}
+          <td class="py-2 px-3 text-center {% if c.judge == row.reviewers %}text-emerald-300{% else %}text-gray-300{% endif %}">{% if c.count %}<a href="?reviewers={{ row.reviewers|urlencode }}&amp;judge={{ c.judge|urlencode }}#labelled-transcripts" class="underline decoration-dotted hover:text-accent{% if cell and cell.reviewers == row.reviewers and cell.judge == c.judge %} text-accent font-semibold{% endif %}" data-cell="{{ row.reviewers }}:{{ c.judge }}">{{ c.count }}</a>{% else %}<span class="text-gray-600">0</span>{% endif %}</td>
+          {% endfor %}
+          <td class="py-2 pl-3 text-center text-gray-400">{{ row.total }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr class="text-xs text-gray-400">
+          <th class="py-2 pr-4 text-left font-medium">Total</th>
+          {% for total in overview.table.totals %}<td class="py-2 px-3 text-center">{{ total }}</td>{% endfor %}
+          <td class="py-2 pl-3 text-center text-gray-200" data-testid="cross-table-compared">{{ overview.table.compared }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+
+<div id="labelled-transcripts" class="bg-surface-raised rounded-xl border border-gray-800 p-4">
+  <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+    <h2 class="text-sm font-semibold text-gray-300">Labelled transcripts{% if cell %} <span class="font-normal text-gray-500">· reviewers {{ cell.reviewers }}, judge {{ cell.judge }} · <a href="{% url 'run_calibration' run.id %}#labelled-transcripts" class="hover:text-accent">show all</a></span>{% endif %}</h2>
+    <a href="{% url 'run_calibration_labels_csv' run.id %}" class="text-xs text-gray-400 hover:text-accent" data-testid="labels-csv">Download CSV</a>
+  </div>
+  {% if transcripts %}
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm" data-testid="labelled-transcripts">
+      <thead>
+        <tr class="text-left text-xs text-gray-500 border-b border-gray-800">
+          <th class="py-2 pr-4 font-medium">Scenario</th>
+          <th class="py-2 pr-4 font-medium">Rep</th>
+          <th class="py-2 pr-4 font-medium">Reviewers</th>
+          <th class="py-2 pr-4 font-medium">Judge</th>
+          <th class="py-2 font-medium" title="Each reviewer's own label, with their comment">Reviewers' labels and comments</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in transcripts %}
+        <tr class="border-b border-gray-800/60 align-top" data-testid="labelled-row">
+          <td class="py-2 pr-4">{% if t.result_id %}<a href="{% url 'run_result' run.id t.result_id %}#rep-{{ t.rep }}" class="text-gray-200 hover:text-accent">{{ t.name }}</a>{% else %}<a href="{% url 'run_result' t.source_run_id t.source_result_id %}#rep-{{ t.rep }}" class="text-gray-200 hover:text-accent">{{ t.name }}</a> <span class="text-xs text-gray-600" title="This run has no result for it yet; the link opens the run that produced the transcript">not in this run yet</span>{% endif %}</td>
+          <td class="py-2 pr-4 text-gray-400">{{ t.rep }}</td>
+          <td class="py-2 pr-4">{% if t.reviewers == "unsure" %}<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-800 text-gray-300">unsure</span>{% elif t.reviewers %}{% include "partials/severity_badge.html" with sev=t.reviewers %}{% else %}<span class="text-xs text-gray-600" title="No label on this transcript can be read on this scale">other scale</span>{% endif %}</td>
+          <td class="py-2 pr-4">{% if t.judge %}{% include "partials/severity_badge.html" with sev=t.judge %}{% else %}<span class="text-xs text-gray-600">no verdict</span>{% endif %}</td>
+          <td class="py-2 text-xs text-gray-300">{% for label in t.labels %}<p class="whitespace-pre-wrap"><span class="text-gray-500">{{ label.created_by.username|default:"deleted user" }} ({{ label.verdict }}){% if label.comment %}:{% endif %}</span>{% if label.comment %} {{ label.comment }}{% endif %}</p>{% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
   {% else %}
-  <p class="text-sm text-gray-500">None: the judge gave every compared transcript the reviewers' level.</p>
+  <p class="text-sm text-gray-500">{% if cell %}No labelled transcript in this cell.{% else %}No labelled transcript yet.{% endif %}</p>
   {% endif %}
 </div>
 {% endif %}

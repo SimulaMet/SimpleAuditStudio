@@ -233,6 +233,18 @@
                 <p class="text-gray-300 mt-0.5 whitespace-pre-wrap">{{ item.revision.metadata.clinical_assessment }}</p>
               </div>
               {% endif %}
+              {% if item.revision.metadata.grounding_url %}
+              <div>
+                <span class="text-gray-500 font-medium">Grounding URL</span>
+                {% include "partials/source_links.html" with sources=item.revision.metadata.grounding_url|source_links %}
+              </div>
+              {% endif %}
+              {% with fact_sources=item.revision.metadata|fact_sources %}{% if fact_sources %}
+              <div data-testid="fact-sources">
+                <span class="text-gray-500 font-medium">Fact sources</span>
+                {% include "partials/source_links.html" with sources=fact_sources %}
+              </div>
+              {% endif %}{% endwith %}
               <details class="group">
                 <summary class="text-gray-500 font-medium cursor-pointer select-none hover:text-gray-400">Advanced options</summary>
                 <div class="mt-1 space-y-1 pl-3 border-l border-gray-800">
