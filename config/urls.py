@@ -59,6 +59,7 @@ from infra.ui import (
     RunExportView,
     RunRejudgeView,
     RunRenameView,
+    RunResultLabelRemoveView,
     RunResultLabelView,
     RunResultReviewView,
     RunResultsFragmentView,
@@ -292,6 +293,10 @@ urlpatterns = [
     path("runs/<int:run_id>/calibration/labels.csv", RunCalibrationLabelsCSVView.as_view(), name="run_calibration_labels_csv"),
     path("runs/<int:run_id>/results/<int:result_id>/", RunResultView.as_view(), name="run_result"),
     path("runs/<int:run_id>/results/<int:result_id>/label/", RunResultLabelView.as_view(), name="run_result_label"),
+    path(
+        "runs/<int:run_id>/results/<int:result_id>/labels/<int:label_id>/remove/",
+        RunResultLabelRemoveView.as_view(), name="run_result_label_remove",
+    ),
     path("runs/<int:run_id>/review/", RunReviewStartView.as_view(), name="run_review"),
     path("runs/<int:run_id>/results/<int:result_id>/review/", RunResultReviewView.as_view(), name="run_result_review"),
     path("runs/<int:run_id>/export/", RunExportView.as_view(), name="run_export"),

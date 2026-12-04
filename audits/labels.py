@@ -113,6 +113,23 @@ def set_label(
     return label
 
 
+def remove_label(*, label: HumanLabel, user) -> None:
+    """Remove ``label``, which only the reviewer who gave it may do.
+
+    A label is deleted, as a blank verdict in ``set_label`` deletes it: the
+    transcript is unlabelled for that reviewer again, so review mode hides
+    the judge's part from them until they label it again, and the
+    calibration numbers, read from the labels on each request, leave it out.
+    """
+    if label.created_by_id is None or label.created_by_id != user.id:
+        raise StableAPIError(
+            detail="Only the reviewer who gave a label can remove it.", code="not_label_owner", http_status=403,
+        )
+    run = AuditRun.objects.select_related("project").get(pk=label.result.run_id)
+    require_project_role(user, run.project, ProjectMembership.Role.ADMIN, ProjectMembership.Role.AUDITOR)
+    label.delete()
+
+
 def judge_levels(result: ScenarioResult, scale: str) -> dict[int, str]:
     """The judge's verdict on each repetition of ``result``, as a level of
     ``scale`` (``infra.engine.judge_level``), read from the stored result.

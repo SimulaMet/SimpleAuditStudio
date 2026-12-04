@@ -7,6 +7,13 @@
   <div class="flex flex-wrap items-center gap-2 mb-2 text-sm">
     {% if label.verdict == "unsure" %}<span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-800 text-gray-300">unsure</span>{% else %}{% include "partials/severity_badge.html" with sev=label.verdict %}{% endif %}
     <span class="text-xs text-gray-500">{{ label.created_by.username|default:"deleted user" }} · <time data-local datetime="{{ label.updated_at|date:'c' }}">{{ label.updated_at|date:"M j, H:i" }} UTC</time>{% if label.scale != label_scale.name %} · on the {{ label.scale }} scale{% endif %}</span>
+    {% if can_label and label.created_by_id == user.id %}
+    <form method="post" action="{% url 'run_result_label_remove' run.id sr.id label.id %}" class="inline" data-testid="label-remove"
+          data-confirm="Remove your {{ label.verdict }} label on this transcript?{% if label.comment %} Its comment is removed with it.{% endif %}">
+      {% csrf_token %}
+      <button type="submit" class="text-xs text-gray-500 underline hover:text-red-400">Remove</button>
+    </form>
+    {% endif %}
     {% if label.comment %}<p class="basis-full text-gray-300 whitespace-pre-wrap">{{ label.comment }}</p>{% endif %}
   </div>
   {% empty %}

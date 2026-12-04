@@ -621,6 +621,12 @@ Rules:
   a blank label removes it. Several reviewers can label the same transcript
 - labelling needs admin or auditor; every workspace member can read labels.
   They are not shown on public pages
+- the reviewer who gave a label can remove it, on the result page and in
+  review mode, after a confirmation (`audits.labels.remove_label`). Nobody
+  else can, a workspace admin included. Removing deletes the label, as a
+  blank label does: the transcript is unlabelled for that reviewer again, so
+  review mode hides the judge's part again, and a label given afterwards is
+  a new label
 - a label is kept on the result that first held the transcript. A rejudged
   run grades its source's transcripts, so it shows the source's labels and
   adds to them (`audits.labels.origin_result`). When the rejudge used a judge
