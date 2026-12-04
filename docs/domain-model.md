@@ -652,6 +652,15 @@ SimpleAudit's `calibration` module (`audits.labels.calibration`,
   ladder: reference high or critical, judge pass or low)
 - a labelled transcript the judge has no verdict for (error, ungraded, not
   run) is counted apart, not as a disagreement
+- below the rows, the reviewers' label against this run's judge as a cross
+  table (reviewers' median label by judge verdict, with totals), counted
+  over the compared transcripts (`audits.labels.label_overview`). A cell
+  links to its transcripts. The page says how many of the run's transcripts
+  are labelled and how many are labelled Unsure only; the numbers describe
+  the labelled transcripts, not the run
+- the list of every labelled transcript gives both verdicts, each reviewer's
+  label and comment, and a link to the result; `/runs/<id>/calibration/labels.csv`
+  downloads the same rows. Both are for workspace members
 
 ## 7. Comparison
 
