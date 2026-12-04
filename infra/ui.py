@@ -6042,6 +6042,32 @@ class RunResultLabelView(ProjectMixin, View):
         return redirect(f"{reverse(page, args=[run_id, result_id])}#rep-{rep}")
 
 
+class RunResultLabelRemoveView(ProjectMixin, View):
+    """POST: remove one human label on a transcript. Only the reviewer who
+    gave it may; anyone else, a workspace admin too, gets 403. With
+    ``review=1`` it returns to review mode, which hides the judge's part
+    again until a new label. Rules in audits.labels.remove_label."""
+
+    def post(self, request, run_id, result_id, label_id):
+        from audits.labels import origin_result, remove_label
+        from audits.models import HumanLabel
+
+        blocked = _require_write_access(request)
+        if blocked:
+            return blocked
+        run = get_object_or_404(AuditRun, pk=run_id, project=request.project)
+        result = get_object_or_404(ScenarioResult, pk=result_id, run_id=run.id)
+        label = get_object_or_404(HumanLabel.objects.select_related("result"), pk=label_id, result=origin_result(result))
+        if label.created_by_id is None or label.created_by_id != request.user.id:
+            return HttpResponseForbidden("Only the reviewer who gave a label can remove it.")
+        try:
+            remove_label(label=label, user=request.user)
+        except StableAPIError as exc:
+            messages.error(request, str(exc.detail))
+        page = "run_result_review" if request.POST.get("review") == "1" else "run_result"
+        return redirect(f"{reverse(page, args=[run_id, result_id])}#rep-{label.rep}")
+
+
 class RunReviewStartView(ProjectMixin, View):
     """GET /runs/<id>/review/ — review mode on the first transcript the
     signed-in reviewer has not labelled yet (audits.labels.first_unlabelled)."""

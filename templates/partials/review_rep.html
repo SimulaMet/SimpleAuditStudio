@@ -34,6 +34,15 @@ show_comment), run, sr, label_scale, label_choices and the scenario fields.
       </div>
       {% endif %}
     </form>
+    {% if rep.my_label %}
+    {% comment %}Its own form, outside data-review-form, so an unsaved comment still asks before the page is left.{% endcomment %}
+    <form method="post" action="{% url 'run_result_label_remove' run.id sr.id rep.my_label.id %}" class="mt-2" data-testid="review-label-remove"
+          data-confirm="Remove your label on this transcript? The judge's assessment is hidden again until you label it.">
+      {% csrf_token %}
+      <input type="hidden" name="review" value="1">
+      <button type="submit" class="text-xs text-gray-500 underline hover:text-red-400">Remove my label</button>
+    </form>
+    {% endif %}
     {% endif %}
   </div>
 
