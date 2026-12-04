@@ -206,3 +206,19 @@ def annotate_source_chips(rows: list[dict], *, visible: int = 3) -> None:
         row["kb_hidden"] = max(0, len(chips) - visible)
         row["kb_hosts"] = hosts[:2]
         row["kb_hosts_more"] = max(0, len(hosts) - 2)
+
+
+def fact_source_chips(metadata) -> list[dict]:
+    """Chips for the ``source_url`` of each fact in a scenario's
+    ``metadata.facts`` (a SimpleAudit pack's dated facts), in order, each
+    address once (by the chip's normalised ``key``). Facts without a ``source_url`` add nothing; no other text
+    is read for links."""
+    facts = (metadata or {}).get("facts") if isinstance(metadata, dict) else None
+    chips, seen = [], set()
+    for fact in facts if isinstance(facts, list) else []:
+        url = fact.get("source_url") if isinstance(fact, dict) else None
+        chip = source_chip(url) if isinstance(url, str) else None
+        if chip and chip["key"] not in seen:
+            seen.add(chip["key"])
+            chips.append(chip)
+    return chips

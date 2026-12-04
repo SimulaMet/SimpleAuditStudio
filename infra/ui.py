@@ -53,7 +53,7 @@ from infra.chat_feature import chat_enabled
 from infra.exceptions import StableAPIError
 from infra.export_utils import csv_safe
 from infra.seo import SITE_NAME, _share_context
-from infra.source_chips import annotate_source_chips
+from infra.source_chips import annotate_source_chips, fact_source_chips
 from scenarios.models import (
     Scenario,
     ScenarioSet,
@@ -5842,6 +5842,10 @@ class RunResultView(PublicReadableMixin, TemplateView):
             scenario_notes={
                 key: (revision.metadata or {}).get(key) for key in SCENARIO_NOTE_KEYS
             } if revision and self.request.user.is_authenticated else {},
+            # Sources of the scenario's dated facts, shown beside its grounding
+            # URL to the same readers.
+            scenario_fact_sources=fact_source_chips(revision.metadata)
+            if revision and self.request.user.is_authenticated else [],
             severity=severity,
             is_repeated=is_repeated,
             reps=reps,
