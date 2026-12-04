@@ -236,8 +236,11 @@ def create_workspace(*, user, name: str, description: str = "") -> Project:
 
 
 @transaction.atomic
-def update_workspace(*, user, project: Project, name: str | None = None, description: str | None = None) -> Project:
-    """Rename or re-describe a workspace. The slug is immutable — it is part
+def update_workspace(
+    *, user, project: Project, name: str | None = None, description: str | None = None,
+    blind_review_default: bool | None = None,
+) -> Project:
+    """Rename or re-describe a workspace, or set "Blind review by default". The slug is immutable — it is part
     of frozen audit provenance and must never change after creation."""
     _require_workspace_admin(user, project)
     require_project_writable(user, project)
@@ -248,6 +251,8 @@ def update_workspace(*, user, project: Project, name: str | None = None, descrip
         project.name = clean_name
     if description is not None:
         project.description = description.strip()
+    if blind_review_default is not None:
+        project.blind_review_default = blind_review_default
     try:
         project.save()
     except IntegrityError as exc:

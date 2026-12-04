@@ -24,7 +24,7 @@ label on every repetition. The normal result page is run_result_body.html.
     {% if is_repeated %}<span class="text-xs text-gray-500">{{ n_reps }}× · {{ agreement_rate|floatformat:0 }}% agree</span>{% endif %}
     {% endif %}
   </div>
-  <a href="{% url 'run_result' run.id sr.id %}" class="text-xs text-gray-500 hover:text-accent">Normal view</a>
+  <a href="{% url 'run_result' run.id sr.id %}?view=normal" class="text-xs text-gray-500 hover:text-accent">Normal view</a>
 </div>
 <p class="text-xs text-gray-500 mb-4">Label first. The judge's assessment appears once you have labelled the transcript.</p>
 
