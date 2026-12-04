@@ -106,6 +106,18 @@ The Scenarios page shows them, and the result page shows them to workspace
 members (not on public experiment pages). A grounding line that is a web
 address or a DOI is a link that opens in a new tab; any other line stays text.
 
+Pack import: importing a SimpleAudit pack (`infra.seed.import_scenario_pack`)
+keeps each scenario's `metadata`, severity (as `severity_ceiling`),
+`documents` and `decision` block in its revision and in its content hash. It
+leaves out `file_uri` (in a pack an absolute path inside the installed
+package, so it differs between installs), and `source`, `as_of`,
+`conversation`, `language`, `subcategory` and `schema_version`, which a
+revision has no field for. A pack that is already imported is not changed: an
+existing set with a published version is skipped, and a set that was deleted
+gets its old revisions back when the pack is imported again, because scenarios
+are reused by key. Content the import did not keep earlier comes in only with
+a fresh import, in a project that has none of the pack's scenarios.
+
 Rules:
 
 - rows are append-only
