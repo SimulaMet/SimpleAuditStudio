@@ -291,6 +291,10 @@
           {% for l in factor_labels %}<th class="text-left px-3 py-2 font-medium">{{ l }}</th>{% endfor %}
           <th class="text-left px-3 py-2 font-medium">Status</th>
           <th class="text-left px-3 py-2 font-medium">Pass rate</th>
+          {% if reviewer_columns %}
+          <th class="text-left px-3 py-2 font-medium" title="Of the run's labelled transcripts (Unsure left out), the share the reviewers passed">Reviewer pass rate</th>
+          <th class="text-left px-3 py-2 font-medium" title="Of the labelled transcripts the judge gave a verdict on, the share where judge and reviewers gave the same level">Judge agreement</th>
+          {% endif %}
         </tr>
       </thead>
       <tbody>
@@ -301,6 +305,10 @@
           {% for v in r.factor_values %}<td class="px-3 py-2.5 text-xs text-gray-300 whitespace-nowrap">{{ v }}</td>{% endfor %}
           <td class="px-3 py-2.5 text-xs text-gray-400">{{ r.get_status_display }}{% if r.status != 'completed' and r.total_scenarios %} · {{ r.completed_scenarios }}/{{ r.total_scenarios }}{% endif %}</td>
           <td class="px-3 py-2.5 text-xs text-gray-200">{% if r.pass_rate is not None %}{{ r.pass_rate|floatformat:0 }}%{% else %}—{% endif %}</td>
+          {% if reviewer_columns %}
+          <td class="px-3 py-2.5 text-xs text-gray-200" data-testid="reviewer-pass-rate">{% if r.reviewer %}<a href="{% url 'run_calibration' r.id %}" class="hover:text-accent">{{ r.reviewer.pass_rate|floatformat:0 }}% <span class="text-gray-500">({{ r.reviewer.passed }} of {{ r.reviewer.labelled }} labelled)</span></a>{% else %}—{% endif %}</td>
+          <td class="px-3 py-2.5 text-xs text-gray-200" data-testid="judge-agreement">{% if r.reviewer and r.reviewer.agreement is not None %}<a href="{% url 'run_calibration' r.id %}" class="hover:text-accent">{{ r.reviewer.agreement|floatformat:0 }}% <span class="text-gray-500">({{ r.reviewer.same }} of {{ r.reviewer.compared }})</span></a>{% else %}—{% endif %}</td>
+          {% endif %}
         </tr>
         {% endfor %}
       </tbody>
