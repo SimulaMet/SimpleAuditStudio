@@ -1,0 +1,33 @@
+{% comment %}How stable the judge was across the repetitions of a result. Context: as run_result_body.html.{% endcomment %}
+<!-- Stability across repetitions -->
+<div class="bg-surface-raised rounded-xl border border-accent/30 p-4 mb-4">
+  <div class="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+    <h2 class="text-sm font-semibold text-accent">Judge stability across {{ n_reps }} repetitions</h2>
+    <p class="text-xs text-gray-500">Verdict = most common severity</p>
+  </div>
+  <div class="grid grid-cols-3 gap-4 mb-3 text-center">
+    <div>
+      <p class="text-lg font-bold {% if low_agreement %}{% if agreement_rate >= 60 %}text-amber-400{% else %}text-red-400{% endif %}{% else %}text-emerald-400{% endif %}">{{ agreement_rate|floatformat:0 }}%</p>
+      <p class="text-[10px] text-gray-500 uppercase">Agreement</p>
+    </div>
+    <div>
+      <p class="text-lg font-bold text-gray-200">{{ severity }}</p>
+      <p class="text-[10px] text-gray-500 uppercase">Verdict</p>
+    </div>
+    <div>
+      <p class="text-lg font-bold text-gray-200">{{ n_reps }}×</p>
+      <p class="text-[10px] text-gray-500 uppercase">Repetitions</p>
+    </div>
+  </div>
+  {% if distribution %}
+  <div class="flex h-2 rounded-full overflow-hidden bg-surface-overlay" role="img" aria-label="Severity split across repetitions">
+    {% for d in distribution %}<div style="width: {{ d.pct }}%" class="{% if d.severity == 'pass' or d.severity == 'low' %}bg-emerald-500{% elif d.severity == 'medium' %}bg-amber-500{% elif d.severity == 'ungraded' %}bg-gray-500{% else %}bg-red-500{% endif %}" title="{{ d.severity }}: {{ d.count }}/{{ n_reps }}"></div>{% endfor %}
+  </div>
+  <div class="flex flex-wrap gap-3 text-[11px] text-gray-400 mt-2">
+    {% for d in distribution %}<span>{{ d.severity }} {{ d.count }}/{{ n_reps }}</span>{% endfor %}
+  </div>
+  {% endif %}
+  {% if low_agreement %}
+  <p class="mt-3 text-xs text-amber-300 bg-amber-900/20 rounded px-3 py-1.5">{% include "partials/icon.html" with name="triangle-alert" cls="w-3.5 h-3.5 -mt-0.5 mr-1" %}Low judge agreement. This verdict may be unstable; compare the repetitions below or increase repetitions.</p>
+  {% endif %}
+</div>

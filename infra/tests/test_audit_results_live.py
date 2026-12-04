@@ -242,6 +242,12 @@ class ScenarioResultPagingTests(_ResultPagesBase):
         self.assertIn('rel="prev" title="Left arrow key"', nav)
         self.assertIn('rel="next" title="Right arrow key"', nav)
 
+    def test_lightbox_markup_comes_before_its_listener(self):
+        # The backdrop listener looks the overlay up when the script runs, so
+        # the markup must already be there or a click on the backdrop does nothing.
+        html = self.client.get(self._url(self.middle)).content.decode()
+        self.assertLess(html.index('<div id="image-lightbox"'), html.index("// Image lightbox: load thumbnails"))
+
     def test_held_arrow_key_does_not_page_past_several_results(self):
         html = self.client.get(self._url(self.middle)).content.decode()
         script = html[html.index("// Arrow keys:"):]

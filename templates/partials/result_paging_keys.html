@@ -1,0 +1,36 @@
+{% comment %}Arrow keys for the Previous / Next links of a result page (data-testid result-paging).{% endcomment %}
+<script>
+// Arrow keys: Right opens the next result of the run, Left the previous one.
+// They follow the Previous / Next links at the top, so the order is the same.
+// The keys do nothing while typing in a field, with a modifier held (browser
+// shortcuts such as Alt+Left), when the key is held down (it would page past
+// several results), inside a box that scrolls sideways such as the raw JSON
+// (where the arrows scroll it), at either end of the run, or while an enlarged
+// image is open. A click into such a box gives it no focus: the key's target
+// is then the body, and only there the text selection tells where the click was.
+(function() {
+  const paging = document.querySelector('[data-testid=result-paging]');
+  if (!paging) return;
+  function inScrollingPre(node) {
+    const element = node && (node.nodeType === 1 ? node : node.parentElement);
+    const pre = element && element.closest('pre');
+    return Boolean(pre && pre.scrollWidth > pre.clientWidth);
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if (e.defaultPrevented || e.isComposing || e.repeat) return;
+    if (e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return;
+    const target = e.target;
+    if (target instanceof Element
+        && (target.isContentEditable || target.closest('input, textarea, select, [contenteditable]'))) return;
+    if (inScrollingPre(target)) return;
+    if (target === document.body && inScrollingPre(window.getSelection && window.getSelection()?.anchorNode)) return;
+    const lightbox = document.getElementById('image-lightbox');
+    if (lightbox && !lightbox.classList.contains('hidden')) return;
+    const link = paging.querySelector(e.key === 'ArrowRight' ? 'a[rel=next]' : 'a[rel=prev]');
+    if (!link) return;
+    e.preventDefault();
+    window.location.assign(link.href);
+  });
+})();
+</script>

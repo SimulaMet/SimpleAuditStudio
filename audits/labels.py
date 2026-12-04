@@ -1,6 +1,8 @@
 """Human labels: a reviewer's own verdict and comment on a judged transcript."""
 from __future__ import annotations
 
+from collections import Counter
+
 from django.db import transaction
 
 from accounts.models import ProjectMembership
@@ -69,13 +71,22 @@ def labels_by_rep(result: ScenarioResult) -> dict[int, list[HumanLabel]]:
 
 
 @transaction.atomic
-def set_label(*, result: ScenarioResult, rep: int, user, verdict: str, comment: str = "") -> HumanLabel | None:
+def set_label(
+    *, result: ScenarioResult, rep: int, user, verdict: str, comment: str | None = "", blind: bool = False,
+) -> HumanLabel | None:
     """Save ``user``'s label for one transcript, replacing their earlier one.
 
     The label is on the scale of the run ``result`` belongs to (``run_scale``).
     A blank ``verdict`` removes it and returns ``None``. One label per
     reviewer, transcript and scale, so several reviewers can label the same
     result, and a label given under a judge on another scale is kept.
+    ``comment=None`` keeps the comment the label has.
+
+    ``blind`` says the page hid the judge's assessment (review mode). It
+    holds for a new label only: in review mode the judge is shown once the
+    transcript has the reviewer's label. Changing the verdict of a label
+    makes it not blind; saving the same verdict again, or another comment,
+    leaves the flag as it was.
     """
     run = AuditRun.objects.select_related("project").get(pk=result.run_id)
     require_project_role(user, run.project, ProjectMembership.Role.ADMIN, ProjectMembership.Role.AUDITOR)
@@ -90,10 +101,135 @@ def set_label(*, result: ScenarioResult, rep: int, user, verdict: str, comment: 
     answers = [*scale["levels"], UNSURE]
     if verdict not in answers:
         raise StableAPIError(detail=f"Label must be one of {', '.join(answers)}.", code="invalid_label")
-    label, _ = HumanLabel.objects.update_or_create(
-        **mine, defaults={"verdict": verdict, "comment": comment.strip()[:COMMENT_MAX]},
-    )
+    existing = HumanLabel.objects.filter(**mine).first()
+    if existing is None:
+        blind_now = blind
+    else:
+        blind_now = existing.blind and existing.verdict == verdict
+    defaults = {"verdict": verdict, "blind": blind_now}
+    if comment is not None or existing is None:
+        defaults["comment"] = (comment or "").strip()[:COMMENT_MAX]
+    label, _ = HumanLabel.objects.update_or_create(**mine, defaults=defaults)
     return label
+
+
+def judge_levels(result: ScenarioResult, scale: str) -> dict[int, str]:
+    """The judge's verdict on each repetition of ``result``, as a level of
+    ``scale`` (``infra.engine.judge_level``), read from the stored result.
+
+    ``list_summary`` is not used: rows saved before it carried a pass/fail
+    judge's verdict have only the severity there, which for a capped verdict
+    is not the verdict.
+    """
+    from infra import engine
+
+    data = result.result or {}
+    reps = data.get("reps")
+    trials = [rep for rep in reps if isinstance(rep, dict)] if isinstance(reps, list) else [data]
+    return {number: engine.judge_level(_stored_verdict(trial), scale) for number, trial in enumerate(trials, start=1)}
+
+
+def _stored_verdict(trial: dict, severity: str | None = None) -> dict:
+    """What ``infra.engine.judge_level`` reads from one stored trial: its
+    severity (or ``severity``), and a pass/fail judge's verdict and scale."""
+    judgment = trial.get("judgment") if isinstance(trial.get("judgment"), dict) else {}
+    stored = {"severity": severity if severity is not None else trial.get("severity")}
+    if judgment.get("verdict_scale"):
+        stored.update(verdict=judgment.get("verdict"), verdict_scale=judgment["verdict_scale"])
+    return stored
+
+
+def combined_verdict(result: ScenarioResult, severity: str, scale: dict) -> str:
+    """The judge's verdict on the whole of ``result`` as a level of ``scale``
+    (``run_scale``): ``severity`` is the combined severity the result page
+    shows, read onto ``scale`` together with a pass/fail judge's own verdict
+    where one is stored for the whole result.
+
+    A repeated result stores the verdicts per repetition only. There the most
+    common one counts and a tie goes to the stricter, as SimpleAudit combines
+    the severities."""
+    from infra import engine
+
+    data = result.result or {}
+    reps = data.get("reps")
+    stored = [_stored_verdict(rep) for rep in reps if isinstance(rep, dict)] if isinstance(reps, list) else []
+    if any(trial.get("verdict_scale") for trial in stored):
+        counts = Counter(engine.judge_level(trial, scale["name"]) for trial in stored)
+        # ERROR and ungraded rank above the levels, as in SimpleAudit.
+        rank = {level: position for position, level in enumerate(scale["levels"])}
+        return max(counts, key=lambda level: (counts[level], rank.get(level, len(rank))))
+    return engine.judge_level(_stored_verdict(data, severity), scale["name"])
+
+
+def _rep_count(summary: dict) -> int:
+    reps = summary.get("reps") if summary.get("has_reps") else None
+    return len(reps) if reps else 1
+
+
+def has_judged_answer(severity) -> bool:
+    """Whether a transcript the judge stored ``severity`` for can be labelled:
+    it ran and was graded (no missing or ``ERROR`` severity)."""
+    return bool(severity) and str(severity).strip().upper() != "ERROR"
+
+
+def labellable_reps(status: str, summary: dict) -> list[int]:
+    """The repetition numbers of a result a reviewer can label: none for a
+    result that did not complete, else those with a judged answer
+    (``has_judged_answer``), read from its ``list_summary``."""
+    if status != "completed":
+        return []
+    trials = summary.get("reps") if summary.get("has_reps") else [summary]
+    return [number for number, trial in enumerate(trials or [], start=1) if has_judged_answer((trial or {}).get("severity"))]
+
+
+def _labelled_reps(result: ScenarioResult, user) -> set[int]:
+    """The repetitions of ``result`` that ``user`` has labelled on the scale of its run."""
+    run = AuditRun.objects.get(pk=result.run_id)
+    return set(
+        HumanLabel.objects.filter(result=origin_result(result), created_by=user, scale=_scale_name(run))
+        .values_list("rep", flat=True)
+    )
+
+
+def has_label(result: ScenarioResult, rep: int, user) -> bool:
+    """Whether ``user`` has labelled repetition ``rep`` of ``result`` on the scale of its run."""
+    return rep in _labelled_reps(result, user)
+
+
+def asks_for_comment(label: HumanLabel, judge: str | None) -> bool:
+    """Whether review mode shows the comment box for ``label``: the judge's
+    verdict does not match it, it is Unsure, or it has a comment."""
+    return label.verdict == UNSURE or label.verdict != judge or bool(label.comment)
+
+
+def next_rep_to_label(result: ScenarioResult, user, after: int) -> int | None:
+    """The repetition of ``result`` that ``user`` should label next: the first
+    one after ``after`` still without their label, else the first one before
+    it; ``None`` when each one that can be labelled has their label."""
+    done = _labelled_reps(result, user)
+    todo = [rep for rep in labellable_reps(result.status, result.list_summary or {}) if rep not in done]
+    return next((rep for rep in todo if rep > after), todo[0] if todo else None)
+
+
+def first_unlabelled(run: AuditRun, user) -> tuple[int, int] | None:
+    """``(result id, repetition)`` of the first transcript of ``run``, in the
+    order the run page lists its results, that ``user`` has not labelled on
+    the run's scale; ``None`` when every one has their label. Only
+    transcripts that can be labelled count (``labellable_reps``)."""
+    source_run_id = transcript_run_id(run.id)
+    done = set(
+        HumanLabel.objects.filter(result__run_id=source_run_id, created_by=user, scale=_scale_name(run))
+        .values_list("result__version_item_id", "rep")
+    )
+    rows = (
+        ScenarioResult.objects.filter(run_id=run.id).order_by("id")
+        .values_list("id", "version_item_id", "status", "list_summary")
+    )
+    for result_id, item_id, status, summary in rows:
+        for rep in labellable_reps(status, summary or {}):
+            if (item_id, rep) not in done:
+                return result_id, rep
+    return None
 
 
 def _verdicts(run_id: int) -> dict[str, dict]:
@@ -143,7 +279,8 @@ def calibration(run: AuditRun) -> dict | None:
 
     source_run_id = transcript_run_id(run.id)
     raters: dict[int | None, list[tuple[str, str, str]]] = {}
-    for label in HumanLabel.objects.filter(result__run_id=source_run_id).select_related("result"):
+    labels = list(HumanLabel.objects.filter(result__run_id=source_run_id).select_related("result"))
+    for label in labels:
         item = f"{label.result.version_item_id}#{label.rep}"
         raters.setdefault(label.created_by_id, []).append((item, label.verdict, label.scale))
     if not raters:
@@ -155,4 +292,18 @@ def calibration(run: AuditRun) -> dict | None:
         {"run": member, "scale": _scale_name(member), **(report["judges"].get(member.id) or {})}
         for member in members
     ]
-    return {**report, "scale": scale, "rows": rows}
+    # The labels the comparison reads, as ``calibrate_judges`` picks them: one
+    # per reviewer and transcript, a label on the page's scale winning over one
+    # read from another scale, Unsure left out, and only on a transcript that
+    # has a reference label. ``k`` of them were given blind.
+    consensus = (report["reference"] or {}).get("consensus") or {}
+    readable = {name: engine.scale_reads(name, scale) for name in {label.scale for label in labels}}
+    read: dict[tuple, HumanLabel] = {}
+    for label in sorted(labels, key=lambda label: label.scale == scale):
+        if label.verdict == UNSURE or readable[label.scale]:
+            read[(label.created_by_id, f"{label.result.version_item_id}#{label.rep}")] = label
+    compared = [
+        label for (_, item), label in read.items() if label.verdict != UNSURE and item in consensus
+    ]
+    blind = {"k": sum(1 for label in compared if label.blind), "n": len(compared)}
+    return {**report, "scale": scale, "rows": rows, "blind": blind}

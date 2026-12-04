@@ -3931,6 +3931,11 @@ class RunDetailView(PublicReadableMixin, DetailView):
         from audits.monitors import has_write_role
 
         ctx["can_schedule"] = has_write_role(self.request.user, self.request.project)
+        # Review needs a completed result: a run where everything failed has
+        # nothing to label.
+        ctx["can_review"] = ctx["can_schedule"] and ScenarioResult.objects.filter(
+            run_id=run.id, status="completed",
+        ).exists()
         # Rejudge: the run this one regraded (its transcripts' source), and for
         # admins/auditors what this run itself can be rejudged with.
         ctx["rejudged_from"] = (run.runtime_metadata or {}).get("rejudged_from")
@@ -5930,6 +5935,7 @@ class RunCalibrationView(ProjectMixin, TemplateView):
             })
         reference = report["reference"] or {"raters": [], "n_items": 0, "n_split": 0}
         kw.update(
+            blind=report["blind"],
             rows=rows, disagreements=disagreements, reviewers=len(reference["raters"]),
             labelled=reference["n_items"], split=reference["n_split"],
             # SimpleAudit leaves these two out of a two-level report: they add nothing there.
@@ -5943,7 +5949,14 @@ class RunResultLabelView(ProjectMixin, View):
     transcript. A blank verdict removes it. Rules in audits.labels.set_label."""
 
     def post(self, request, run_id, result_id):
-        from audits.labels import set_label
+        from audits.labels import (
+            asks_for_comment,
+            has_label,
+            judge_levels,
+            next_rep_to_label,
+            run_scale,
+            set_label,
+        )
 
         blocked = _require_write_access(request)
         if blocked:
@@ -5951,14 +5964,114 @@ class RunResultLabelView(ProjectMixin, View):
         run = get_object_or_404(AuditRun, pk=run_id, project=request.project)
         result = get_object_or_404(ScenarioResult, pk=result_id, run_id=run.id)
         rep = _int(request.POST.get("rep"), 1)
+        # Review mode hides the judge until the transcript has this reviewer's
+        # label, so a label it saves is blind (set_label keeps that for a new
+        # label only). Its label buttons send no comment: the comment stays.
+        review = request.POST.get("review") == "1"
+        # In review mode a new label moves on to the next repetition of this
+        # result that still needs the reviewer's label, unless it opens the
+        # comment box: then the page stays on what the label just showed.
+        new_label = review and not has_label(result, rep, request.user)
         try:
-            set_label(
+            saved = set_label(
                 result=result, rep=rep, user=request.user,
-                verdict=request.POST.get("verdict", "").strip(), comment=request.POST.get("comment", ""),
+                verdict=request.POST.get("verdict", "").strip(),
+                comment=request.POST.get("comment", None if review else ""), blind=review,
             )
         except StableAPIError as exc:
             messages.error(request, str(exc.detail))
-        return redirect(f"{reverse('run_result', args=[run_id, result_id])}#rep-{rep}")
+            saved = None
+        page = "run_result_review" if review else "run_result"
+        if new_label and saved is not None and not asks_for_comment(
+            saved, judge_levels(result, run_scale(run)["name"]).get(rep)
+        ):
+            rep = next_rep_to_label(result, request.user, rep) or rep
+        return redirect(f"{reverse(page, args=[run_id, result_id])}#rep-{rep}")
+
+
+class RunReviewStartView(ProjectMixin, View):
+    """GET /runs/<id>/review/ — review mode on the first transcript the
+    signed-in reviewer has not labelled yet (audits.labels.first_unlabelled)."""
+
+    def get(self, request, run_id):
+        from audits.labels import first_unlabelled
+
+        run = get_object_or_404(AuditRun, pk=run_id, project=request.project)
+        found = first_unlabelled(run, request.user)
+        if found is None:
+            first = ScenarioResult.objects.filter(run_id=run.id).order_by("id").values_list("id", flat=True).first()
+            if first is None:
+                messages.info(request, "This run has no results to review yet.")
+                return redirect("run_detail", run.id)
+            if run.is_active:
+                messages.info(request, "You have labelled every finished transcript of this run; more are on their way.")
+            else:
+                messages.info(request, "You have labelled every transcript of this run.")
+            return redirect("run_result_review", run.id, first)
+        result_id, rep = found
+        return redirect(f"{reverse('run_result_review', args=[run.id, result_id])}#rep-{rep}")
+
+
+class RunResultReviewView(ProjectMixin, RunResultView):
+    """GET /runs/<id>/results/<rid>/review/ — a result page built for labelling.
+
+    The label buttons come first, then the conversation and the scenario. The
+    judge's part of a transcript (verdict, assessment, findings, rationale)
+    and other reviewers' labels stay out of the page until the signed-in
+    reviewer has labelled that transcript; the combined verdict, the raw JSON
+    and the stability card until every repetition has their label. For
+    reviewers who may label; others are sent to the normal result page.
+    """
+
+    template_name = "run_result_review.html"
+
+    def dispatch(self, request, *args, **kwargs):
+        from audits.monitors import has_write_role
+
+        project = getattr(request, "project", None)
+        if request.user.is_authenticated and not (project and has_write_role(request.user, project)):
+            return redirect("run_result", kwargs["run_id"], kwargs["result_id"])
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_context_data(self, **kw):
+        from audits.labels import (
+            asks_for_comment,
+            combined_verdict,
+            has_judged_answer,
+            judge_levels,
+        )
+
+        ctx = super().get_context_data(**kw)
+        reps = ctx["reps"]
+        levels = judge_levels(ctx["sr"], ctx["label_scale"]["name"])
+        for rep in reps:
+            # A scenario that failed, or a repetition the judge did not grade,
+            # has no answer to label: no buttons.
+            rep["labellable"] = ctx["sr"].status == "completed" and has_judged_answer(rep["severity"])
+            mine = rep.get("my_label")
+            rep["revealed"] = mine is not None
+            # The comment box: after a label the judge's verdict does not
+            # match, after Unsure, and wherever a comment already exists.
+            # Other reviewers' labels, for the list under the judge's part:
+            # the reviewer's own label is already in the box above it.
+            rep["others"] = {
+                "index": rep["index"], "human_labels": [label for label in rep.get("human_labels", []) if label is not mine],
+            }
+            rep["show_comment"] = mine is not None and asks_for_comment(mine, levels.get(rep["index"]))
+        # Only repetitions that can be labelled hold anything back.
+        labellable = [rep for rep in reps if rep["labellable"]]
+        ctx.update(
+            # The header shows the judge's verdict on the run's scale: on a
+            # pass/fail run the verdict, not the severity derived from it.
+            header_verdict=combined_verdict(ctx["sr"], ctx["severity"], ctx["label_scale"]),
+            all_revealed=bool(labellable) and all(rep["revealed"] for rep in labellable),
+            # Open on the first transcript still to label, not on a dissenting one.
+            initial_rep=next(
+                (rep["index"] for rep in labellable if not rep["revealed"]),
+                labellable[0]["index"] if labellable else 1,
+            ),
+        )
+        return ctx
 
 
 # ─── Export Views ────────────────────────────────────────────────────────────

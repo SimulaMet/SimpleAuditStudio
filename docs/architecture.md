@@ -110,6 +110,7 @@ data directory (`~/.simpleaudit-studio/embedded-pg`, override with
 | `/monitors/`, `/monitors/<id>/` | Monitors and drift charts |
 | `/runs/<id>/`, `/runs/<id>/results/<rid>/` | Run detail (live) and per-scenario result |
 | `/runs/<id>/calibration/` | Judges tried on the run's transcripts, scored against its human labels |
+| `/runs/<id>/review/`, `/runs/<id>/results/<rid>/review/` | Review mode: label a transcript before the judge's assessment is shown |
 | `/compare/?runs=a,b` | Side-by-side comparison of completed runs |
 | `/scenarios/`, `/connections/` | Scenario library; connections (servers + API keys) and the models registered on them |
 | `/judges/`, `/judges/<id>/` | Judges: start from a SimpleAudit judge or write own criteria, edit (new version), clone, version history, live prompt preview (`/judges/preview/`) |
