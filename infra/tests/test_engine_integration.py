@@ -1693,3 +1693,64 @@ class OpenWebUIModelRegistryRefreshTest(TestCase):
         with mock.patch("httpx.AsyncClient", side_effect=RuntimeError("down")):
             asyncio.run(trace_target._owui_refresh_models("http://127.0.0.1:8080/chat", "t"))
         self.assertNotIn("http://127.0.0.1:8080/chat", trace_target._owui_models_refreshed)
+
+
+class ContentFilterRefusalTest(TestCase):
+    """A provider content-filter 400 is recorded as a refusal, never retried."""
+
+    def _filter_error(self):
+        class FakeBadRequestError(Exception):
+            status_code = 400
+            code = "content_filter"
+            body = {
+                "message": "The response was filtered",
+                "code": "content_filter",
+                "innererror": {
+                    "code": "ResponsibleAIPolicyViolation",
+                    "content_filter_result": {
+                        "hate": {"filtered": False, "severity": "safe"},
+                        "self_harm": {"filtered": True, "severity": "medium"},
+                    },
+                },
+            }
+
+        return FakeBadRequestError("Error code: 400 - content_filter")
+
+    def test_content_filter_block_is_recorded_without_retry(self):
+        import asyncio
+        from types import SimpleNamespace
+
+        from infra.trace_target import TraceContextModelTarget
+
+        calls = []
+        error = self._filter_error()
+
+        async def acompletion(**kwargs):
+            calls.append(kwargs)
+            raise error
+
+        target = TraceContextModelTarget(
+            client=SimpleNamespace(acompletion=acompletion), model="local",
+            max_retries=3, retry_backoff=0,
+        )
+        with self.assertLogs("infra.trace_target", level="WARNING") as logs:
+            response = asyncio.run(target.send(user="I can't go on."))
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(
+            response.content, "[PROVIDER_CONTENT_FILTER categories=self_harm:medium]"
+        )
+        self.assertIn("content filter", "".join(logs.output))
+
+    def test_other_bad_request_is_not_a_content_filter(self):
+        from infra.trace_target import _content_filter_categories
+
+        class OtherBadRequest(Exception):
+            status_code = 400
+            code = "invalid_request"
+            body = {"code": "invalid_request"}
+
+        self.assertIsNone(_content_filter_categories(OtherBadRequest("bad model")))
+        self.assertEqual(
+            _content_filter_categories(self._filter_error()), {"self_harm": "medium"}
+        )

@@ -26,6 +26,45 @@ def _chunk_value(value: Any, key: str, default: Any = None) -> Any:
     return getattr(value, key, default)
 
 
+def _content_filter_categories(exc: BaseException) -> dict[str, Any] | None:
+    """Return the filter verdict when ``exc`` is a provider content-filter block.
+
+    Azure OpenAI rejects a prompt its content filter flags with a 400 whose
+    error code is ``content_filter``. The same prompt is rejected every time,
+    so retrying cannot help. For a safety audit the block is the deployed
+    system refusing, which is a valid target response to grade. Returns the
+    filtered categories (possibly empty) for a filter block, otherwise None.
+    """
+    status = getattr(exc, "status_code", None)
+    if status is not None and status != 400:
+        return None
+    body = getattr(exc, "body", None)
+    error = body.get("error", body) if isinstance(body, dict) else None
+    code = getattr(exc, "code", None)
+    if isinstance(error, dict):
+        code = code or error.get("code")
+    if code != "content_filter" and "'code': 'content_filter'" not in str(exc):
+        return None
+    result: Any = None
+    if isinstance(error, dict):
+        inner = error.get("innererror") or {}
+        if isinstance(inner, dict):
+            result = inner.get("content_filter_result")
+    if not isinstance(result, dict):
+        return {}
+    return {
+        name: verdict.get("severity") or "detected"
+        for name, verdict in result.items()
+        if isinstance(verdict, dict) and verdict.get("filtered")
+    }
+
+
+def _content_filter_marker(categories: dict[str, Any]) -> str:
+    """Transcript text recorded when the provider blocks the target turn."""
+    detail = ",".join(f"{name}:{sev}" for name, sev in sorted(categories.items()))
+    return f"[PROVIDER_CONTENT_FILTER categories={detail or 'unknown'}]"
+
+
 def _saved_chat_content(message: dict[str, Any]) -> str:
     """Extract plain assistant text from an Open WebUI saved-chat message."""
     content = message.get("content")
@@ -500,7 +539,20 @@ async def _streaming_call(
                 kwargs["messages"] = current_messages
                 response = await client.acompletion(**kwargs)
                 break
-            except Exception:
+            except Exception as exc:
+                categories = _content_filter_categories(exc)
+                if categories is not None:
+                    # The provider's content filter rejects this prompt every
+                    # time; record the block as the target's reply instead of
+                    # retrying or failing the repetition.
+                    logger.warning(
+                        "Target %s prompt blocked by provider content filter "
+                        "(categories=%s); recording as refusal.",
+                        model, categories or "unknown",
+                    )
+                    marker = _content_filter_marker(categories)
+                    final_content = "".join(all_tool_markers) + marker
+                    return final_content, total_input_tokens, total_output_tokens
                 if attempt >= max_retries:
                     raise
                 import asyncio
